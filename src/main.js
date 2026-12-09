@@ -1,7 +1,7 @@
 import { API_URL, TITOLO, SOTTOTITOLO, EVENTO, POLL_MIN_MS, POLL_MAX_MS, POLL_RIVELATO_MS, POLL_ERRORE_MAX_MS } from './config.js';
 import { leggiStato, scrivi } from './api.js';
 import { leggi, salva, rimuovi, deviceId } from './storage.js';
-import { FRASI_ATTESA, titoloScherzoso, fraseScarto, cm, kg, num } from './testi.js';
+import { FRASI_ATTESA, titoloScherzoso, fraseScarto, scarto, cm, kg } from './testi.js';
 import { avviaRivelazione } from './rivelazione.js';
 import { avviaScena2d, webglDisponibile } from './scena2d.js';
 import pubblico from '../config/pubblico.json';
@@ -60,6 +60,7 @@ function avviso(testo) {
 }
 
 function contatore(n) {
+  if (n == null) return '';
   return n === 1 ? '1 stima ricevuta' : n + ' stime ricevute';
 }
 
@@ -81,7 +82,7 @@ function aggiorna() {
     $('a-contatore').textContent = contatore(stato.conteggio);
     $('a-fase').textContent = stato.fase === 'chiuso'
       ? 'Giocate chiuse: tra poco la rivelazione!'
-      : 'Le giocate sono ancora aperte.';
+      : (stato.conteggio == null ? '' : 'Le giocate sono ancora aperte.');
     return mostra('attesa');
   }
   if (stato.fase === 'aperto') return mostra('inserimento');
@@ -121,6 +122,47 @@ function cella(testo, classe) {
   return td;
 }
 
+function disegnaPodio(lista, voci, tipo) {
+  lista.textContent = '';
+  const medaglie = ['🥇', '🥈', '🥉'];
+  voci.forEach((x, i) => {
+    const li = document.createElement('li');
+    li.className = 'gradino g' + (i + 1);
+    const m = document.createElement('span'); m.className = 'medaglia'; m.textContent = medaglie[i];
+    const n = document.createElement('span'); n.className = 'nome'; n.textContent = x.nome;
+    const d = document.createElement('span'); d.className = 'dettaglio';
+    d.textContent = 'ha detto ' + (tipo === 'cm' ? cm(x.cm) : kg(x.kg)) + ' · ' + scarto(tipo, x, risultati.reale);
+    li.append(m, n, d);
+    lista.appendChild(li);
+  });
+  if (!voci.length) {
+    const li = document.createElement('li');
+    li.textContent = 'Nessuna stima in gara.';
+    lista.appendChild(li);
+  }
+}
+
+let tabAttiva = 'cm';
+function disegnaClassifica() {
+  const r = risultati, p = r.personale;
+  const pos = tabAttiva === 'cm' ? 'posCm' : 'posKg';
+  $('tab-cm').classList.toggle('attiva', tabAttiva === 'cm');
+  $('tab-kg').classList.toggle('attiva', tabAttiva === 'kg');
+  const corpo = $('r-classifica');
+  corpo.textContent = '';
+  const frammento = document.createDocumentFragment();
+  r.classifica.slice().sort((a, b) => a[pos] - b[pos]).forEach((x) => {
+    const tr = document.createElement('tr');
+    if (p && x.posCm === p.posCm) { tr.className = 'io'; tr.id = 'riga-io'; }
+    tr.append(cella(String(x[pos])), cella(x.nome, 'nome'),
+      cella(tabAttiva === 'cm' ? cm(x.cm) : kg(x.kg)), cella(scarto(tabAttiva, x, r.reale)));
+    frammento.appendChild(tr);
+  });
+  corpo.appendChild(frammento);
+}
+$('tab-cm').addEventListener('click', () => { tabAttiva = 'cm'; disegnaClassifica(); });
+$('tab-kg').addEventListener('click', () => { tabAttiva = 'kg'; disegnaClassifica(); });
+
 let risultatoDisegnato = null;
 function disegnaRisultato() {
   const r = risultati;
@@ -132,42 +174,17 @@ function disegnaRisultato() {
   const p = r.personale;
   $('r-personale').hidden = !p;
   if (p) {
-    $('r-pos').textContent = p.pos + 'º';
-    $('r-su').textContent = ' su ' + r.totale;
+    $('r-pos-cm').textContent = p.posCm + 'º';
+    $('r-pos-kg').textContent = p.posKg + 'º';
+    $('r-su-cm').textContent = 'su ' + r.totale;
+    $('r-su-kg').textContent = 'su ' + r.totale;
     $('r-titolo').textContent = '«' + titoloScherzoso(p, r.reale) + '»';
     $('r-scarto-cm').textContent = 'Salame: hai detto ' + cm(p.cm) + '. ' + fraseScarto('cm', p.cm, r.reale.cm);
     $('r-scarto-kg').textContent = 'Formaggio: hai detto ' + kg(p.kg) + '. ' + fraseScarto('kg', p.kg, r.reale.kg);
   }
-
-  const podio = $('r-podio');
-  podio.textContent = '';
-  const medaglie = ['🥇', '🥈', '🥉'];
-  r.podio.forEach((x, i) => {
-    const li = document.createElement('li');
-    li.className = 'gradino g' + (i + 1);
-    const m = document.createElement('span'); m.className = 'medaglia'; m.textContent = medaglie[i];
-    const n = document.createElement('span'); n.className = 'nome'; n.textContent = x.nome;
-    const d = document.createElement('span'); d.className = 'dettaglio';
-    d.textContent = cm(x.cm) + ' · ' + kg(x.kg);
-    li.append(m, n, d);
-    podio.appendChild(li);
-  });
-  if (!r.podio.length) {
-    const li = document.createElement('li');
-    li.textContent = 'Nessuna stima in gara.';
-    podio.appendChild(li);
-  }
-
-  const corpo = $('r-classifica');
-  corpo.textContent = '';
-  const frammento = document.createDocumentFragment();
-  r.classifica.forEach((x) => {
-    const tr = document.createElement('tr');
-    if (p && x.pos === p.pos) { tr.className = 'io'; tr.id = 'riga-io'; }
-    tr.append(cella(String(x.pos)), cella(x.nome, 'nome'), cella(cm(x.cm)), cella(kg(x.kg)), cella(num(x.punti, 1) + '%'));
-    frammento.appendChild(tr);
-  });
-  corpo.appendChild(frammento);
+  disegnaPodio($('r-podio-cm'), r.podio.salame, 'cm');
+  disegnaPodio($('r-podio-kg'), r.podio.formaggio, 'kg');
+  disegnaClassifica();
 }
 
 $('btn-rivedi').addEventListener('click', () => {
@@ -314,7 +331,7 @@ $('modulo').addEventListener('submit', async (ev) => {
   salva('stima', stima);
   salva('epoca', risposta.epoca);
   avviso(risposta.giaRegistrata ? 'Avevi già giocato da questo telefono: vale la prima stima.' : '');
-  if (stato) { stato.conteggio = Math.max(stato.conteggio + (risposta.giaRegistrata ? 0 : 1), 1); }
+  if (stato && stato.conteggio != null) stato.conteggio += risposta.giaRegistrata ? 0 : 1;
   aggiorna();
   interroga();
 });
@@ -334,6 +351,12 @@ setInterval(() => { if (!document.hidden && schermata === 'attesa') ruotaFrase()
 if (!API_URL) {
   avviso('Configurazione mancante: apiUrl non impostato in config/pubblico.json.');
 } else {
-  if (risultati) { stato = { fase: 'rivelato', versione: risultati.versione, epoca: leggi('epoca'), conteggio: risultati.totale }; aggiorna(); }
+  // Non aspetto il server per mostrare qualcosa: la prima risposta può metterci qualche secondo.
+  // Stato provvisorio: risultati già noti, oppure gioco aperto (se è chiuso, lo dirà il server).
+  stato = risultati && risultati.podio && risultati.podio.salame
+    ? { fase: 'rivelato', versione: risultati.versione, epoca: leggi('epoca'), conteggio: risultati.totale }
+    : { fase: 'aperto', versione: 0, epoca: leggi('epoca'), conteggio: null };
+  if (stato.fase !== 'rivelato') risultati = null;
+  aggiorna();
   interroga();
 }

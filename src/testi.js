@@ -11,13 +11,15 @@ export const FRASI_ATTESA = [
   'La bilancia ha chiesto un aumento.'
 ];
 
-/** Titolo scherzoso in base al punteggio (somma dei due errori %) e al segno degli scarti. */
+/** Titolo scherzoso in base alle due posizioni, alla somma dei due errori % e al segno degli scarti. */
 export function titoloScherzoso(p, reale) {
   if (!p) return '';
-  const punti = p.punti;
+  const punti = p.errCm + p.errKg;
   const dCm = p.cm - reale.cm;
   const dKg = p.kg - reale.kg;
-  if (p.pos === 1) return 'Sua Maestà del Tagliere';
+  if (p.posCm === 1 && p.posKg === 1) return 'Sua Maestà del Tagliere';
+  if (p.posCm === 1) return 'Re del Salame';
+  if (p.posKg === 1) return 'Sovrano della Forma';
   if (punti < 3) return 'Occhio da salumiere';
   if (p.errKg < 1.5) return 'Bilancia umana';
   if (p.errCm < 1.5) return 'Metro a nastro vivente';
@@ -31,6 +33,14 @@ export function titoloScherzoso(p, reale) {
   if (punti < 40) return 'Stimatore a sentimento';
   if (punti < 80) return 'Hai tirato a indovinare, vero?';
   return 'Aveva fame, non ha guardato';
+}
+
+/** Scarto assoluto leggibile: "7 cm", "140 g", "1,2 kg", "esatto". */
+export function scarto(tipo, x, reale) {
+  const ass = Math.abs(tipo === 'cm' ? x.cm - reale.cm : x.kg - reale.kg);
+  if (ass < 1e-9) return 'esatto!';
+  if (tipo === 'cm') return num(ass, Number.isInteger(Math.round(ass * 10) / 10) ? 0 : 1) + ' cm';
+  return ass < 1 ? Math.round(ass * 1000) + ' g' : num(ass, 2).replace(/,?0+$/, '') + ' kg';
 }
 
 export function num(x, decimali) {

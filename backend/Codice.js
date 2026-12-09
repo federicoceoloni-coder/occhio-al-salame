@@ -304,7 +304,13 @@ function adminElenco_(st) {
   var stime = leggiRighe_().map(function (r) {
     return { id: r.id, nome: r.nome, cm: r.cm, kg: r.kg, timestamp: r.timestamp, eliminata: r.eliminata };
   });
-  return { ok: true, stato: statoAdmin_(st), stime: stime };
+  var out = { ok: true, stato: statoAdmin_(st), stime: stime };
+  if (st.fase === 'rivelato') {
+    // Dopo la rivelazione la regia vede podi e classifiche, per annunciarli.
+    var r = leggiRisultatiDaFoglio_();
+    if (r) { out.podio = r.pubblici.podio; out.classifica = r.pubblici.classifica; }
+  }
+  return out;
 }
 
 function adminFase_(st, da, a) {

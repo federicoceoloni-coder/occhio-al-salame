@@ -71,18 +71,27 @@
         <div><span class="etichetta">Il formaggio pesa</span><span class="valore" id="r-kg"></span></div>
       </div>
       <div id="r-personale" class="personale" hidden>
-        <p class="posizione"><span id="r-pos"></span><span class="su" id="r-su"></span></p>
         <p class="titolo-scherzoso" id="r-titolo"></p>
+        <div class="coppia">
+          <div><span class="etichetta">Nel salame</span><span class="posizione" id="r-pos-cm"></span><span class="su" id="r-su-cm"></span></div>
+          <div><span class="etichetta">Nel formaggio</span><span class="posizione" id="r-pos-kg"></span><span class="su" id="r-su-kg"></span></div>
+        </div>
         <p class="scarto" id="r-scarto-cm"></p>
         <p class="scarto" id="r-scarto-kg"></p>
       </div>
-      <h2>Il podio</h2>
-      <ol id="r-podio" class="podio"></ol>
+      <h2>Podio del salame</h2>
+      <ol id="r-podio-cm" class="podio"></ol>
+      <h2>Podio del formaggio</h2>
+      <ol id="r-podio-kg" class="podio"></ol>
       <button id="btn-rivedi" type="button" class="bottone secondario">Rivedi l'animazione</button>
-      <h2>Classifica completa</h2>
+      <h2>Classifiche complete</h2>
+      <div class="schede" role="tablist">
+        <button id="tab-cm" type="button" class="scheda attiva" role="tab">Salame</button>
+        <button id="tab-kg" type="button" class="scheda" role="tab">Formaggio</button>
+      </div>
       <div class="tabella-wrap">
         <table class="classifica">
-          <thead><tr><th>#</th><th>Nome</th><th>Salame</th><th>Formaggio</th><th>Errore</th></tr></thead>
+          <thead><tr><th>#</th><th>Nome</th><th>Stima</th><th>Scarto</th></tr></thead>
           <tbody id="r-classifica"></tbody>
         </table>
       </div>

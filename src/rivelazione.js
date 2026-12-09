@@ -14,9 +14,12 @@ export function avviaRivelazione(contenitore, r, stima, onFine) {
   if (p) {
     schede.push(['Le tue stime', fraseScarto('cm', p.cm, r.reale.cm) + ' · ' + fraseScarto('kg', p.kg, r.reale.kg)]);
   }
-  if (r.podio[2]) schede.push(['Terzo posto', r.podio[2].nome]);
-  if (r.podio[1]) schede.push(['Secondo posto', r.podio[1].nome]);
-  if (r.podio[0]) schede.push(['E vince…', r.podio[0].nome + ' 🏆']);
+  [['salame', 'del salame'], ['formaggio', 'del formaggio']].forEach(([chiave, di]) => {
+    const podio = r.podio[chiave];
+    if (podio[2]) schede.push(['Terzo posto ' + di, podio[2].nome]);
+    if (podio[1]) schede.push(['Secondo posto ' + di, podio[1].nome]);
+    if (podio[0]) schede.push(['Vince la gara ' + di + '…', podio[0].nome + ' 🏆']);
+  });
 
   let i = 0;
   let timer = null;

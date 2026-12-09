@@ -1,7 +1,7 @@
 // Pannello di regia. Il PIN non è nel codice: lo digita l'admin e lo verifica il server a ogni azione.
 import { API_URL } from './config.js';
 import { scrivi } from './api.js';
-import { cm, kg } from './testi.js';
+import { cm, kg, scarto } from './testi.js';
 
 const $ = (id) => document.getElementById(id);
 let pin = '';
@@ -42,6 +42,7 @@ function disegnaStato(st) {
   if (!st) return;
   $('fase').textContent = st.fase;
   $('conteggio').textContent = st.conteggio;
+  $('conteggio-etichetta').textContent = st.conteggio === 1 ? 'stima valida' : 'stime valide';
   $('reali').textContent = st.reale ? 'Misure rivelate: ' + cm(st.reale.cm) + ' e ' + kg(st.reale.kg) : '';
   $('btn-chiudi').disabled = st.fase !== 'aperto';
   $('btn-riapri').disabled = st.fase !== 'chiuso';
@@ -74,6 +75,38 @@ function disegnaStime(stime) {
   });
 }
 
+function disegnaPodi(r) {
+  const visibile = !!(r.podio && r.stato.reale);
+  $('blocco-podi').hidden = !visibile;
+  if (!visibile) return;
+  const reale = r.stato.reale;
+  $('p-reale-cm').textContent = '(reale: ' + cm(reale.cm) + ')';
+  $('p-reale-kg').textContent = '(reale: ' + kg(reale.kg) + ')';
+  const medaglie = ['🥇', '🥈', '🥉'];
+  [['cm', 'salame', 'posCm'], ['kg', 'formaggio', 'posKg']].forEach(([tipo, chiave, pos]) => {
+    const fmt = (x) => (tipo === 'cm' ? cm(x.cm) : kg(x.kg));
+    const lista = $('p-podio-' + tipo);
+    lista.textContent = '';
+    r.podio[chiave].forEach((x, i) => {
+      const li = document.createElement('li'); li.className = 'gradino g' + (i + 1);
+      const m = document.createElement('span'); m.className = 'medaglia'; m.textContent = medaglie[i];
+      const n = document.createElement('span'); n.className = 'nome'; n.textContent = x.nome;
+      const d = document.createElement('span'); d.className = 'dettaglio';
+      d.textContent = 'ha detto ' + fmt(x) + ' · scarto ' + scarto(tipo, x, reale);
+      li.append(m, n, d); lista.appendChild(li);
+    });
+    const corpo = $('p-class-' + tipo);
+    corpo.textContent = '';
+    r.classifica.slice().sort((a, b) => a[pos] - b[pos]).forEach((x) => {
+      const tr = document.createElement('tr');
+      [String(x[pos]), x.nome, fmt(x), scarto(tipo, x, reale)].forEach((t) => {
+        const td = document.createElement('td'); td.textContent = t; tr.appendChild(td);
+      });
+      corpo.appendChild(tr);
+    });
+  });
+}
+
 async function carica() {
   const r = await azione('admin_elenco');
   if (!r) return false;
@@ -81,6 +114,7 @@ async function carica() {
   $('pannello').hidden = false;
   disegnaStato(r.stato);
   disegnaStime(r.stime);
+  disegnaPodi(r);
   return true;
 }
 
@@ -109,7 +143,7 @@ $('form-rivela').addEventListener('submit', async (ev) => {
   if (r) {
     $('reale-cm').value = ''; $('reale-kg').value = '';
     await carica();
-    esito('Rivelato! Vince: ' + (r.podio[0] ? r.podio[0].nome : 'nessuno'));
+    esito('Rivelato! I podi sono qui sotto.');
   }
 });
 

@@ -84,9 +84,13 @@ input.sbagliato { border-color: var(--rosso); box-shadow: 0 0 0 3px rgba(200, 55
 .contatore { font-size: 22px; margin: 16px 0 4px; }
 .frase { min-height: 3em; font-style: italic; color: var(--oro-chiaro); margin: 14px 0; }
 
-.posizione { margin: 0; font-size: 64px; line-height: 1; color: var(--oro); font-weight: bold; }
-.posizione .su { font-size: 22px; color: var(--tenue); font-weight: normal; }
-.titolo-scherzoso { margin: 8px 0 12px; font-size: 24px; font-style: italic; color: var(--oro-chiaro); }
+.posizione { display: block; margin: 0; font-size: 52px; line-height: 1.05; color: var(--oro); font-weight: bold; }
+.su { display: block; font-size: 16px; color: var(--tenue); font-family: system-ui, sans-serif; }
+.personale .coppia { margin-bottom: 12px; }
+.schede { display: flex; gap: 8px; margin: 0 0 8px; }
+.scheda { flex: 1; padding: 12px 8px; font: inherit; font-size: 18px; border-radius: 12px; border: 2px solid var(--bordo); background: transparent; color: var(--tenue); cursor: pointer; }
+.scheda.attiva { border-color: var(--oro); color: #2a1410; background: var(--oro); font-weight: bold; }
+.titolo-scherzoso { margin: 0 0 14px; font-size: 24px; font-style: italic; color: var(--oro-chiaro); }
 .scarto { margin: 4px 0; font-family: system-ui, sans-serif; font-size: 16px; }
 
 .podio { list-style: none; margin: 0; padding: 0; }
@@ -140,3 +144,7 @@ input.sbagliato { border-color: var(--rosso); box-shadow: 0 0 0 3px rgba(200, 55
 @keyframes respira { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.05) translateY(-3px); } }
 @media (prefers-reduced-motion: reduce) { .scena-2d img { animation: none; } }
 body[data-schermata="risultato"] .scena, body[data-schermata="rivelazione"] .scena, body[data-schermata="caricamento"] .scena { display: none; }
+
+.admin .annuncio { border-color: var(--oro); }
+.admin .annuncio .podio .nome { font-size: 24px; }
+.admin details summary { cursor: pointer; color: var(--oro); padding: 8px 0; font-size: 17px; }

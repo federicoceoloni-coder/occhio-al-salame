@@ -15,7 +15,8 @@ test('flusso completo: invio → chiusura → rivelazione → risultato', () => 
 
   assert.equal(invia(a, 1, 'Anna', '180', '12,0').ok, true);
   assert.equal(invia(a, 2, 'Bruno', '187', '12.4').ok, true);
-  assert.equal(invia(a, 3, 'Carla', '250', '20').ok, true);
+  assert.equal(admin(a, 'admin_elenco').podio, undefined);
+  assert.equal(invia(a, 3, 'Carla', '250', '12,5').ok, true);
   assert.equal(a.get({ action: 'stato' }).conteggio, 3);
 
   assert.equal(admin(a, 'admin_chiudi').stato.fase, 'chiuso');
@@ -29,10 +30,15 @@ test('flusso completo: invio → chiusura → rivelazione → risultato', () => 
   s = a.get({ action: 'stato', deviceId: dev(1) });
   assert.equal(s.fase, 'rivelato');
   assert.deepEqual(s.reale, { cm: 187, kg: 12.4 });
-  assert.deepEqual(s.podio.map((p) => p.nome), ['Bruno', 'Anna', 'Carla']);
+  assert.deepEqual(s.podio.salame.map((p) => p.nome), ['Bruno', 'Anna', 'Carla']);
+  assert.deepEqual(s.podio.formaggio.map((p) => p.nome), ['Bruno', 'Carla', 'Anna']);
   assert.equal(s.classifica.length, 3);
   assert.equal(s.personale.nome, 'Anna');
-  assert.equal(s.personale.pos, 2);
+  assert.deepEqual([s.personale.posCm, s.personale.posKg], [2, 3]);
+  // la regia vede podi e classifica solo dopo la rivelazione
+  const regia = admin(a, 'admin_elenco');
+  assert.deepEqual(regia.podio.formaggio.map((p) => p.nome), ['Bruno', 'Carla', 'Anna']);
+  assert.equal(regia.classifica.length, 3);
   assert.equal(a.get({ action: 'stato', deviceId: dev(99) }).personale, null);
 
   // risposta corta per chi ha già i risultati

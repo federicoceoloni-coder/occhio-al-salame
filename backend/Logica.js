@@ -100,40 +100,45 @@ function statistiche_(valori, nBins) {
 }
 
 /**
- * Calcola la classifica.
+ * Calcola le DUE classifiche: una per il salame (cm) e una per il formaggio (kg).
  * stime: [{id, deviceId, nome, cm, kg, timestamp}] — timestamp numerico (ms).
- * Punteggio = errore% salame + errore% formaggio; vince il più basso; a parità chi ha inviato prima.
- * Restituisce { pubblici: {...}, dev: {deviceId: posizione} }.
+ * In ciascuna vince chi ha lo scarto assoluto più piccolo; a parità chi ha inviato prima.
+ * Restituisce { pubblici: {...}, dev: {deviceId: posizione nel salame} }.
+ * pubblici.classifica è ordinata per il salame; ogni voce ha posCm e posKg.
  */
 function calcolaRisultati(stime, realeCm, realeKg) {
   if (!(realeCm > 0) || !(realeKg > 0)) throw new Error('Misure reali non valide');
   var righe = stime.map(function (s, i) {
-    var errCm = Math.abs(s.cm - realeCm) / realeCm * 100;
-    var errKg = Math.abs(s.kg - realeKg) / realeKg * 100;
     return {
       ordine: i, deviceId: s.deviceId, nome: s.nome, cm: s.cm, kg: s.kg, timestamp: Number(s.timestamp) || 0,
-      errCm: errCm, errKg: errKg,
       // arrotondo a 6 decimali per non far decidere una parità al rumore dei float
-      punti: Math.round((errCm + errKg) * 1e6) / 1e6
+      dCm: Math.round(Math.abs(s.cm - realeCm) * 1e6) / 1e6,
+      dKg: Math.round(Math.abs(s.kg - realeKg) * 1e6) / 1e6
     };
   });
-  righe.sort(function (a, b) {
-    return (a.punti - b.punti) || (a.timestamp - b.timestamp) || (a.ordine - b.ordine);
-  });
-  var dev = {};
-  var classifica = righe.map(function (r, i) {
-    dev[r.deviceId] = i + 1;
+  function ordina(chiave) {
+    return righe.slice().sort(function (a, b) {
+      return (a[chiave] - b[chiave]) || (a.timestamp - b.timestamp) || (a.ordine - b.ordine);
+    });
+  }
+  var perKg = ordina('dKg');
+  perKg.forEach(function (r, i) { r.posKg = i + 1; });
+  var perCm = ordina('dCm');
+  perCm.forEach(function (r, i) { r.posCm = i + 1; });
+  function voce(r) {
     return {
-      pos: i + 1, nome: r.nome, cm: r.cm, kg: r.kg,
-      errCm: arrotonda(r.errCm, 2), errKg: arrotonda(r.errKg, 2), punti: arrotonda(r.punti, 2)
+      nome: r.nome, cm: r.cm, kg: r.kg, posCm: r.posCm, posKg: r.posKg,
+      errCm: arrotonda(r.dCm / realeCm * 100, 2), errKg: arrotonda(r.dKg / realeKg * 100, 2)
     };
-  });
+  }
+  var dev = {};
+  perCm.forEach(function (r) { dev[r.deviceId] = r.posCm; });
   return {
     pubblici: {
       reale: { cm: realeCm, kg: realeKg },
-      totale: classifica.length,
-      podio: classifica.slice(0, 3),
-      classifica: classifica,
+      totale: righe.length,
+      podio: { salame: perCm.slice(0, 3).map(voce), formaggio: perKg.slice(0, 3).map(voce) },
+      classifica: perCm.map(voce),
       distribuzione: {
         cm: statistiche_(stime.map(function (s) { return s.cm; }), 10),
         kg: statistiche_(stime.map(function (s) { return s.kg; }), 10)

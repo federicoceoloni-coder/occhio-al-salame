@@ -28,12 +28,27 @@
     <section id="pannello" hidden>
       <div class="blocco">
         <h2>Stato</h2>
-        <p><span class="fase" id="fase">–</span> · <span id="conteggio">0</span> stime valide</p>
+        <p><span class="fase" id="fase">–</span> · <span id="conteggio">0</span> <span id="conteggio-etichetta">stime valide</span></p>
         <p class="nota piccola" id="reali"></p>
         <div class="riga-bottoni">
           <button id="btn-chiudi" class="bottone secondario" type="button">Chiudi giocate</button>
           <button id="btn-riapri" class="bottone secondario" type="button">Riapri giocate</button>
         </div>
+      </div>
+
+      <div class="blocco annuncio" id="blocco-podi" hidden>
+        <h2>🥇 Podio del salame <span class="nota piccola" id="p-reale-cm"></span></h2>
+        <ol id="p-podio-cm" class="podio"></ol>
+        <h2 style="margin-top:18px">🥇 Podio del formaggio <span class="nota piccola" id="p-reale-kg"></span></h2>
+        <ol id="p-podio-kg" class="podio"></ol>
+        <details>
+          <summary>Classifica completa del salame</summary>
+          <table><thead><tr><th>#</th><th>Nome</th><th>Stima</th><th>Scarto</th></tr></thead><tbody id="p-class-cm"></tbody></table>
+        </details>
+        <details>
+          <summary>Classifica completa del formaggio</summary>
+          <table><thead><tr><th>#</th><th>Nome</th><th>Stima</th><th>Scarto</th></tr></thead><tbody id="p-class-kg"></tbody></table>
+        </details>
       </div>
 
       <div class="blocco" id="blocco-rivela">

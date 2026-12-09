@@ -53,6 +53,7 @@ async function flusso(browser, nomeDispositivo) {
   // 1. inserimento con validazione
   await page.goto(SITO);
   await visibile(page, '#s-inserimento');
+  await page.waitForResponse((r) => r.url().includes('action=stato'));
   await gioca(page, 'Tester', 'tanto', '12,5');
   assert.match(await page.textContent('#errore-modulo'), /lunghezza/i);
   await gioca(page, 'Tester', '180', '12,5'); // virgola italiana
@@ -101,9 +102,15 @@ async function flusso(browser, nomeDispositivo) {
   await visibile(page, '#s-risultato');
   assert.equal(await page.textContent('#r-cm'), '187 cm');
   assert.equal(await page.textContent('#r-kg'), '12,4 kg');
-  assert.equal(await page.textContent('#r-pos'), '2º');
+  assert.equal(await page.textContent('#r-pos-cm'), '2º');
+  assert.equal(await page.textContent('#r-pos-kg'), '2º');
+  assert.equal(await page.textContent('#r-podio-cm .g1 .nome'), 'Tester B.');
+  assert.equal(await page.textContent('#r-podio-kg .g1 .nome'), 'Tester B.');
   assert.equal(await page.textContent('#riga-io .nome'), 'Tester');
   assert.equal(await page.locator('#r-classifica tr').count(), 2);
+  await page.click('#tab-kg');
+  assert.equal(await page.textContent('#r-classifica tr:first-child td:nth-child(3)'), '12,4 kg');
+  assert.equal(await page.textContent('#riga-io td:nth-child(4)'), '100 g');
   if (SCATTI) await page.screenshot({ path: path.join(SCATTI, nomeDispositivo.replace(/\W+/g, '_') + '_risultato.png'), fullPage: true });
 
   // 6. ricarica dopo aver visto l'animazione: direttamente il risultato
@@ -191,6 +198,10 @@ async function pannelloAdmin(browser) {
   await page.fill('#reale-kg', '12,4');
   await page.click('#form-rivela button');
   await page.waitForFunction(() => document.getElementById('fase').textContent === 'rivelato');
+  await visibile(page, '#blocco-podi');
+  assert.equal(await page.textContent('#p-podio-cm .g1 .nome'), 'Anna');
+  assert.equal(await page.textContent('#p-podio-kg .g1 .nome'), 'Anna');
+  if (SCATTI) await page.screenshot({ path: path.join(SCATTI, 'admin_podi.png'), fullPage: true });
   assert.ok(dialoghi.some((d) => d.startsWith('Confermi 187 cm e 12,4 kg?')), dialoghi.join(' | '));
   await page.click('#btn-annulla');
   await page.waitForFunction(() => document.getElementById('fase').textContent === 'chiuso');
