@@ -175,3 +175,36 @@ test('dimensioni: 300 stime stanno nei limiti di cache (100 KB) e properties (9 
   assert.equal(a.get({ action: 'stato' }).classifica.length, 300);
   a.fogli.get('Risultati')._righe().forEach((r) => assert.ok(r[0].length <= 50000));
 });
+
+test('doppione dello stesso dispositivo (gara tra due invii): vale la prima riga', () => {
+  const a = creaAmbiente({ pin: PIN });
+  invia(a, 1, 'Anna', '180', '12');
+  // simulo la gara: una seconda riga dello stesso device finisce nel foglio senza passare dai controlli
+  a.fogli.get('Stime').appendRow(['sdoppia', dev(1), 'Anna Bis', 'annabis', 999, 199, Date.now(), '']);
+  invia(a, 2, 'Bruno', '150', '10');
+  const elenco = admin(a, 'admin_elenco');
+  assert.equal(elenco.stato.conteggio, 2);
+  assert.equal(elenco.stime.find((s) => s.id === 'sdoppia').doppia, true);
+  assert.equal(a.get({ action: 'stato' }).conteggio, 2);
+  admin(a, 'admin_rivela', { cm: 187, kg: 12.4, conferma: true });
+  const s = a.get({ action: 'stato', deviceId: dev(1) });
+  assert.equal(s.classifica.length, 2);
+  assert.equal(s.personale.nome, 'Anna');
+});
+
+test('conteggio: segue invii, eliminazioni e reset anche a cache svuotata', () => {
+  const a = creaAmbiente({ pin: PIN });
+  for (let i = 0; i < 5; i++) invia(a, i, 'Persona ' + i, '150', '10');
+  assert.equal(a.get({ action: 'stato' }).conteggio, 5);
+  const id = admin(a, 'admin_elenco').stime[0].id;
+  admin(a, 'admin_elimina', { id });
+  assert.equal(a.get({ action: 'stato' }).conteggio, 4);
+  invia(a, 9, 'Nuovo', '150', '10');
+  assert.equal(a.get({ action: 'stato' }).conteggio, 5);
+  a.svuotaCache();
+  assert.equal(a.get({ action: 'stato' }).conteggio, 5, 'a cache vuota il conteggio si ricava dal foglio');
+  invia(a, 10, 'Altro', '150', '10');
+  assert.equal(a.get({ action: 'stato' }).conteggio, 6, 'al primo invio l\'indice si ricostruisce dal foglio');
+  admin(a, 'admin_reset', { conferma: 'RESET' });
+  assert.equal(a.get({ action: 'stato' }).conteggio, 0);
+});

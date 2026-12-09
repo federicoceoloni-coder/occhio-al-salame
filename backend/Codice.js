@@ -8,7 +8,7 @@ var FOGLIO_STIME = 'Stime';
 var FOGLIO_RIS = 'Risultati';
 var INTESTAZIONI = ['id', 'deviceId', 'nome', 'nomeNormalizzato', 'cm', 'kg', 'timestamp', 'eliminata'];
 var TTL = 21600; // 6 ore, il massimo della cache
-var K_STATO = 'stato', K_RIS = 'ris', K_DEV = 'dev', K_IDX = 'idx';
+var K_STATO = 'stato', K_RIS = 'ris', K_DEV = 'dev';
 var PIN_MAX_ERRORI = 5, PIN_BLOCCO_SEC = 300;
 
 /* ---------- ingresso ---------- */
@@ -82,11 +82,16 @@ function scriviStato_(st) {
 function azioneStato_(deviceId, v) {
   var dev = deviceIdValido(deviceId) ? deviceId : null;
   var cache = CacheService.getScriptCache();
-  var chiavi = [K_STATO, K_RIS, K_DEV];
+  var chiavi = [K_STATO, K_RIS, K_DEV, 'cnt'];
   if (dev) chiavi.push('del_' + dev);
   var c = cache.getAll(chiavi);
   var st = c[K_STATO] ? JSON.parse(c[K_STATO]) : ricaricaStato_();
-  var out = { ok: true, fase: st.fase, versione: st.versione, epoca: st.epoca, conteggio: st.conteggio };
+  if (!c.cnt) {
+    // Caso raro (cache scaduta): ricavo il conteggio dal foglio e lo rimetto in cache.
+    c.cnt = st.epoca + ':' + Math.max(0, foglio_(FOGLIO_STIME).getLastRow() - 1 - (st.scartate || 0));
+    cache.put('cnt', c.cnt, TTL);
+  }
+  var out = { ok: true, fase: st.fase, versione: st.versione, epoca: st.epoca, conteggio: conteggio_(st, c.cnt) };
   if (dev && c['del_' + dev] === String(st.epoca)) out.eliminata = true;
   if (st.fase !== 'rivelato') return out;
 
@@ -123,51 +128,63 @@ function foglio_(nome) {
   return ss.getSheetByName(nome) || ss.insertSheet(nome);
 }
 
-/** Legge tutte le righe di Stime come oggetti (riga = numero di riga nel foglio). */
+/**
+ * Legge tutte le righe di Stime come oggetti (riga = numero di riga nel foglio).
+ * Se lo stesso dispositivo compare più volte (due invii arrivati nello stesso istante) vale la prima riga:
+ * le successive sono marcate "doppia" e trattate come eliminate.
+ */
 function leggiRighe_() {
   var valori = foglio_(FOGLIO_STIME).getDataRange().getValues();
   var out = [];
+  var visti = {};
   for (var i = 1; i < valori.length; i++) {
     var r = valori[i];
     if (!r[0]) continue;
-    out.push({
+    var o = {
       riga: i + 1, id: String(r[0]), deviceId: String(r[1]), nome: String(r[2]),
       nomeNormalizzato: String(r[3]), cm: Number(r[4]), kg: Number(r[5]),
-      timestamp: Number(r[6]), eliminata: !!r[7]
-    });
+      timestamp: Number(r[6]), eliminata: !!r[7], doppia: false
+    };
+    if (!o.eliminata) {
+      if (visti[o.deviceId]) { o.eliminata = true; o.doppia = true; } else visti[o.deviceId] = true;
+    }
+    out.push(o);
   }
   return out;
 }
 
-function stimeValide_() {
-  return leggiRighe_().filter(function (r) { return !r.eliminata; });
-}
+/*
+ * Indice in cache, una chiave per voce (niente blob unico da leggere-modificare-riscrivere):
+ *   d<epoca>_<deviceId>  → la stima registrata da quel dispositivo
+ *   n<epoca>_<nome>      → nome già usato
+ *   cnt                  → "<epoca>:<numero di stime valide>"
+ *   idx_ok               → "<epoca>": l'indice in cache è completo
+ */
+function chiaveDev_(st, deviceId) { return 'd' + st.epoca + '_' + deviceId; }
+function chiaveNome_(st, nomeNorm) { return 'n' + st.epoca + '_' + nomeNorm.substr(0, 80); }
 
-/** Indice in cache: per device la stima registrata, per nome normalizzato il device. */
-function costruisciIndice_(stime) {
-  var idx = { d: {}, n: {} };
-  stime.forEach(function (s) {
-    idx.d[s.deviceId] = { id: s.id, nome: s.nome, cm: s.cm, kg: s.kg };
-    idx.n[s.nomeNormalizzato] = 1;
-  });
-  return idx;
-}
-
-function leggiIndice_() {
-  var c = CacheService.getScriptCache().get(K_IDX);
-  if (c) return JSON.parse(c);
-  return costruisciIndice_(stimeValide_());
-}
-
-function salvaIndice_(idx) {
-  CacheService.getScriptCache().put(K_IDX, JSON.stringify(idx), TTL);
+function conteggio_(st, cnt) {
+  if (cnt) {
+    var p = String(cnt).split(':');
+    if (p[0] === String(st.epoca)) return Number(p[1]);
+  }
+  return st.conteggio;
 }
 
 /** Riallinea indice e conteggio al contenuto reale del foglio. Solo con il lock. */
 function riallinea_(st) {
-  var stime = stimeValide_();
-  salvaIndice_(costruisciIndice_(stime));
+  var righe = leggiRighe_();
+  var stime = righe.filter(function (r) { return !r.eliminata; });
+  var m = {};
+  stime.forEach(function (s) {
+    m[chiaveDev_(st, s.deviceId)] = JSON.stringify({ id: s.id, nome: s.nome, cm: s.cm, kg: s.kg });
+    m[chiaveNome_(st, s.nomeNormalizzato)] = '1';
+  });
   st.conteggio = stime.length;
+  st.scartate = righe.length - stime.length;
+  m.cnt = st.epoca + ':' + stime.length;
+  m.idx_ok = String(st.epoca);
+  CacheService.getScriptCache().putAll(m, TTL);
   return stime;
 }
 
@@ -209,6 +226,12 @@ function cancellaRisultati_() {
 
 /* ---------- invio stima ---------- */
 
+/*
+ * L'invio NON tiene il lock durante la scrittura: appendRow è atomica, e con un lock unico
+ * 100 invii in 30 secondi si accodavano fino al timeout (misurato con la prova di carico).
+ * I doppioni dello stesso dispositivo, possibili solo in una gara di pochi millisecondi,
+ * vengono scartati in lettura (vale la prima riga).
+ */
 function azioneInvia_(d) {
   if (!deviceIdValido(d.deviceId)) return errore_('device', 'Ricarica la pagina e riprova.');
   var st = leggiStato_();
@@ -216,38 +239,48 @@ function azioneInvia_(d) {
   var v = validaStima(d);
   if (!v.ok) return v;
 
-  var lock = LockService.getScriptLock();
-  if (!lock.tryLock(25000)) return errore_('occupato', 'Tanta gente sta giocando: riprova tra un attimo.');
-  try {
-    st = leggiStato_();
-    if (st.fase !== 'aperto') return errore_('chiuso', 'Le giocate sono chiuse.');
-    var idx = leggiIndice_();
-    if (idx.d[d.deviceId]) {
-      return { ok: true, giaRegistrata: true, stima: idx.d[d.deviceId], epoca: st.epoca };
-    }
-    if (idx.n[v.valori.nomeNormalizzato]) {
-      return errore_('nome_duplicato',
-        'C\'è già qualcuno con questo nome: aggiungi l\'iniziale del cognome (es. "' + v.valori.nome + ' R.").');
-    }
-    var stima = { id: 's' + Utilities.getUuid().replace(/-/g, '').substr(0, 10), nome: v.valori.nome, cm: v.valori.cm, kg: v.valori.kg };
+  var cache = CacheService.getScriptCache();
+  var kDev = chiaveDev_(st, d.deviceId), kNome = chiaveNome_(st, v.valori.nomeNormalizzato);
+  var c = cache.getAll([kDev, kNome, 'idx_ok']);
+  if (c.idx_ok !== String(st.epoca)) {
+    // Cache scaduta o svuotata: ricostruisco l'indice dal foglio (caso raro, questo sì con il lock).
+    var lock = LockService.getScriptLock();
+    if (!lock.tryLock(25000)) return errore_('occupato', 'Tanta gente sta giocando: riprova tra un attimo.');
     try {
-      foglio_(FOGLIO_STIME).appendRow([stima.id, d.deviceId, stima.nome, v.valori.nomeNormalizzato,
-        stima.cm, stima.kg, Date.now(), '']);
-      idx.d[d.deviceId] = stima;
-      idx.n[v.valori.nomeNormalizzato] = 1;
-      salvaIndice_(idx);
-      st.conteggio = Object.keys(idx.d).length;
+      st = ricaricaStato_();
+      if (st.fase !== 'aperto') return errore_('chiuso', 'Le giocate sono chiuse.');
+      riallinea_(st);
       scriviStato_(st);
-      CacheService.getScriptCache().remove('del_' + d.deviceId);
-    } catch (err) {
-      // Se qualcosa va storto a metà, butto l'indice: verrà ricostruito dal foglio.
-      CacheService.getScriptCache().remove(K_IDX);
-      throw err;
+    } finally {
+      lock.releaseLock();
     }
-    return { ok: true, stima: stima, epoca: st.epoca };
-  } finally {
-    lock.releaseLock();
+    kDev = chiaveDev_(st, d.deviceId);
+    kNome = chiaveNome_(st, v.valori.nomeNormalizzato);
+    c = cache.getAll([kDev, kNome]);
   }
+  if (c[kDev]) return { ok: true, giaRegistrata: true, stima: JSON.parse(c[kDev]), epoca: st.epoca };
+  if (c[kNome]) {
+    return errore_('nome_duplicato',
+      'C\'è già qualcuno con questo nome: aggiungi l\'iniziale del cognome (es. "' + v.valori.nome + ' R.").');
+  }
+
+  var stima = { id: 's' + Utilities.getUuid().replace(/-/g, '').substr(0, 10), nome: v.valori.nome, cm: v.valori.cm, kg: v.valori.kg };
+  // Prenoto subito dispositivo e nome, così un secondo invio quasi contemporaneo li trova occupati.
+  var prenota = {};
+  prenota[kDev] = JSON.stringify(stima);
+  prenota[kNome] = '1';
+  cache.putAll(prenota, TTL);
+  var foglio = foglio_(FOGLIO_STIME);
+  try {
+    foglio.appendRow([stima.id, d.deviceId, stima.nome, v.valori.nomeNormalizzato, stima.cm, stima.kg, Date.now(), '']);
+  } catch (err) {
+    cache.removeAll([kDev, kNome]);
+    throw err;
+  }
+  // Conteggio per il polling: righe del foglio meno intestazione e righe scartate.
+  cache.put('cnt', st.epoca + ':' + Math.max(1, foglio.getLastRow() - 1 - (st.scartate || 0)), TTL);
+  cache.remove('del_' + d.deviceId);
+  return { ok: true, stima: stima, epoca: st.epoca };
 }
 
 /* ---------- admin ---------- */
@@ -296,13 +329,15 @@ function azioneAdmin_(azione, d) {
 }
 
 function statoAdmin_(st) {
-  return { fase: st.fase, versione: st.versione, conteggio: st.conteggio,
+  return { fase: st.fase, versione: st.versione, conteggio: conteggio_(st, CacheService.getScriptCache().get('cnt')),
     reale: st.fase === 'rivelato' ? { cm: st.realeCm, kg: st.realeKg } : null };
 }
 
 function adminElenco_(st) {
+  riallinea_(st);
+  scriviStato_(st);
   var stime = leggiRighe_().map(function (r) {
-    return { id: r.id, nome: r.nome, cm: r.cm, kg: r.kg, timestamp: r.timestamp, eliminata: r.eliminata };
+    return { id: r.id, nome: r.nome, cm: r.cm, kg: r.kg, timestamp: r.timestamp, eliminata: r.eliminata, doppia: r.doppia };
   });
   var out = { ok: true, stato: statoAdmin_(st), stime: stime };
   if (st.fase === 'rivelato') {
@@ -329,7 +364,9 @@ function adminElimina_(st, d) {
   if (!r) return errore_('non_trovata', 'Stima non trovata.');
   if (!r.eliminata) {
     foglio_(FOGLIO_STIME).getRange(r.riga, 8).setValue(1);
-    CacheService.getScriptCache().put('del_' + r.deviceId, String(st.epoca), TTL);
+    var cache = CacheService.getScriptCache();
+    cache.removeAll([chiaveDev_(st, r.deviceId), chiaveNome_(st, r.nomeNormalizzato)]);
+    cache.put('del_' + r.deviceId, String(st.epoca), TTL);
   }
   riallinea_(st);
   scriviStato_(st);
@@ -374,10 +411,10 @@ function adminReset_(st, d) {
   sh.clearContents();
   sh.appendRow(INTESTAZIONI);
   cancellaRisultati_();
-  CacheService.getScriptCache().remove(K_IDX);
   var nuovo = statoIniziale_();
   nuovo.versione = st.versione + 1;
-  nuovo.epoca = st.epoca + 1;
+  nuovo.epoca = st.epoca + 1; // le chiavi d'indice contengono l'epoca: quelle vecchie non valgono più
+  riallinea_(nuovo);
   scriviStato_(nuovo);
   return { ok: true, stato: statoAdmin_(nuovo) };
 }
