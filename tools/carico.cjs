@@ -117,6 +117,8 @@ function riga(etichetta, lista) {
   const perErrore = {};
   campioni.filter((c) => !c.ok).forEach((c) => { perErrore[c.tipo + ' → ' + c.errore] = (perErrore[c.tipo + ' → ' + c.errore] || 0) + 1; });
   Object.entries(perErrore).sort((a, b) => b[1] - a[1]).slice(0, 12).forEach(([k, v]) => console.log('  ' + v + '× ' + k));
+  const inviiOk = campioni.filter((c) => c.tipo.startsWith('invia') && c.ok).length;
+  console.log('\nInvii confermati dal server:', inviiOk, '— controlla che il conteggio delle stime sia cresciuto di altrettanto.');
   if (primaRivelazione) {
     console.log(`\nRivelazione: ${ritardiRivelazione.length}/${N} client hanno ricevuto i risultati; ` +
       `ritardo dal primo: p50 ${percentile(ritardiRivelazione, 0.5)} ms, p95 ${percentile(ritardiRivelazione, 0.95)} ms, max ${Math.max(...ritardiRivelazione)} ms`);

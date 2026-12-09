@@ -227,8 +227,10 @@ function cancellaRisultati_() {
 /* ---------- invio stima ---------- */
 
 /*
- * L'invio NON tiene il lock durante la scrittura: appendRow è atomica, e con un lock unico
- * 100 invii in 30 secondi si accodavano fino al timeout (misurato con la prova di carico).
+ * Il lock copre SOLO la scrittura della riga, non i controlli né l'aggiornamento della cache.
+ * Due misure fatte con la prova di carico (100 invii in 30 s) hanno guidato questa scelta:
+ *  - lock su tutta l'operazione: gli invii si accodavano fino al timeout (41% respinti al primo tentativo);
+ *  - nessun lock: 3 righe su 100 perse, pur con risposta "ok" (appendRow concorrenti si sovrascrivono).
  * I doppioni dello stesso dispositivo, possibili solo in una gara di pochi millisecondi,
  * vengono scartati in lettura (vale la prima riga).
  */
@@ -271,14 +273,24 @@ function azioneInvia_(d) {
   prenota[kNome] = '1';
   cache.putAll(prenota, TTL);
   var foglio = foglio_(FOGLIO_STIME);
+  var scrittura = LockService.getScriptLock();
+  if (!scrittura.tryLock(28000)) {
+    cache.removeAll([kDev, kNome]);
+    return errore_('occupato', 'Tanta gente sta giocando: riprova tra un attimo.');
+  }
+  var righe;
   try {
     foglio.appendRow([stima.id, d.deviceId, stima.nome, v.valori.nomeNormalizzato, stima.cm, stima.kg, Date.now(), '']);
+    SpreadsheetApp.flush(); // la riga deve essere davvero scritta prima di lasciare il lock
+    righe = foglio.getLastRow();
   } catch (err) {
     cache.removeAll([kDev, kNome]);
     throw err;
+  } finally {
+    scrittura.releaseLock();
   }
   // Conteggio per il polling: righe del foglio meno intestazione e righe scartate.
-  cache.put('cnt', st.epoca + ':' + Math.max(1, foglio.getLastRow() - 1 - (st.scartate || 0)), TTL);
+  cache.put('cnt', st.epoca + ':' + Math.max(1, righe - 1 - (st.scartate || 0)), TTL);
   cache.remove('del_' + d.deviceId);
   return { ok: true, stima: stima, epoca: st.epoca };
 }

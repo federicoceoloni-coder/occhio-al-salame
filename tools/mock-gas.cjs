@@ -72,7 +72,7 @@ function creaAmbiente({ pin = '123456' } = {}) {
     }) },
     CacheService: { getScriptCache: () => cacheApi },
     LockService: { getScriptLock: () => ({ tryLock: () => true, waitLock() {}, releaseLock() {} }) },
-    SpreadsheetApp: { getActiveSpreadsheet: () => ({
+    SpreadsheetApp: { flush() {}, getActiveSpreadsheet: () => ({
       getSheetByName: (n) => fogli.get(n) || null,
       insertSheet: (n) => { const f = creaFoglio(); fogli.set(n, f); return f; }
     }) },
