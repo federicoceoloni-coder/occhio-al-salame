@@ -1,0 +1,6 @@
+{
+  "_nota": "Deployment unico: ogni aggiornamento del backend deve riusare questo ID, così l'URL /exec non cambia mai.",
+  "scriptId": "1yDflbudqGfArgdKTt9K6-OLYgaaE5jVb0RsHIKRGaXHDqK6ruzhtRZQ6",
+  "deploymentId": "AKfycbzHS3911rcTA_roo0aFIMibgSuiqMk3YE3hQTnkAbFoq3h2sAe4ZwYKByje-Bo6VnlW",
+  "sito": "https://federicoceoloni-coder.github.io/occhio-al-salame/"
+}
