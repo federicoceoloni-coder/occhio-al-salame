@@ -1,0 +1,194 @@
+/**
+ * Test end-to-end con Playwright (emulazione iPhone e Android) contro il backend finto.
+ * Uso: node tests/e2e.cjs   (fa da solo build, server finto e anteprima)
+ */
+const { chromium, devices } = require('playwright');
+const { spawn, execSync } = require('child_process');
+const assert = require('node:assert/strict');
+const path = require('path');
+
+const RADICE = path.join(__dirname, '..');
+const API = 'http://localhost:8787/exec';
+const SITO = 'http://localhost:4173/';
+const PIN = '123456';
+const SCATTI = process.env.SCATTI || '';
+
+const pausa = (ms) => new Promise((r) => setTimeout(r, ms));
+async function aspettaHttp(url) {
+  for (let i = 0; i < 60; i++) {
+    try { const r = await fetch(url); if (r.ok) return; } catch (e) { /* non ancora */ }
+    await pausa(250);
+  }
+  throw new Error('non risponde: ' + url);
+}
+const admin = async (action, extra = {}) => (await fetch(API, {
+  method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ action, pin: PIN, ...extra })
+})).json();
+
+async function nascondi(page, nascosta) {
+  await page.evaluate((h) => {
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => h });
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => (h ? 'hidden' : 'visible') });
+    document.dispatchEvent(new Event('visibilitychange'));
+  }, nascosta);
+}
+
+async function gioca(page, nome, cm, kg) {
+  await page.fill('#f-nome', nome);
+  await page.fill('#f-cm', cm);
+  await page.fill('#f-kg', kg);
+  await page.click('#btn-invia');
+}
+const visibile = (page, sel) => page.waitForSelector(sel, { state: 'visible', timeout: 10000 });
+
+async function flusso(browser, nomeDispositivo) {
+  console.log('— ' + nomeDispositivo);
+  await admin('admin_reset', { conferma: 'RESET' });
+  const ctx = await browser.newContext({ ...devices[nomeDispositivo] });
+  const errori = [];
+  const page = await ctx.newPage();
+  page.on('pageerror', (e) => errori.push(String(e)));
+  page.on('console', (m) => { if (m.type() === 'error') errori.push(m.text()); });
+
+  // 1. inserimento con validazione
+  await page.goto(SITO);
+  await visibile(page, '#s-inserimento');
+  await gioca(page, 'Tester', 'tanto', '12,5');
+  assert.match(await page.textContent('#errore-modulo'), /lunghezza/i);
+  await gioca(page, 'Tester', '180', '12,5'); // virgola italiana
+  await visibile(page, '#s-attesa');
+  assert.equal(await page.textContent('#a-cm'), '180 cm');
+  assert.equal(await page.textContent('#a-kg'), '12,5 kg');
+  assert.match(await page.textContent('#a-contatore'), /^1 stima ricevuta/);
+  if (SCATTI) await page.screenshot({ path: path.join(SCATTI, nomeDispositivo.replace(/\W+/g, '_') + '_attesa.png') });
+
+  // 2. ricarica: ritrova il proprio stato senza rifare nulla
+  await page.reload();
+  await visibile(page, '#s-attesa');
+  assert.equal(await page.textContent('#a-nome'), 'Tester');
+
+  // 3. un secondo telefono: nome duplicato, poi gioca; un terzo arriva a giocate chiuse
+  const ctx2 = await browser.newContext({ ...devices[nomeDispositivo] });
+  const p2 = await ctx2.newPage();
+  await p2.goto(SITO);
+  await visibile(p2, '#s-inserimento');
+  await gioca(p2, 'tester', '187', '12.4');
+  await p2.waitForFunction(() => /iniziale del cognome/.test(document.getElementById('errore-modulo').textContent));
+  await gioca(p2, 'Tester B.', '187', '12.4');
+  await visibile(p2, '#s-attesa');
+
+  assert.equal((await admin('admin_chiudi')).ok, true);
+  const ctx3 = await browser.newContext({ ...devices[nomeDispositivo] });
+  const p3 = await ctx3.newPage();
+  await p3.goto(SITO);
+  await visibile(p3, '#s-chiuso');
+
+  // 4. pagina nascosta durante la rivelazione: nessun polling; al ritorno l'animazione parte subito
+  await nascondi(page, true);
+  let chiamate = 0;
+  page.on('request', (r) => { if (r.url().includes('action=stato')) chiamate++; });
+  assert.equal((await admin('admin_rivela', { cm: '187', kg: '12,4', conferma: true })).ok, true);
+  await pausa(9000);
+  assert.equal(chiamate, 0, 'niente polling a pagina nascosta');
+  assert.equal(await page.isVisible('#s-attesa'), true);
+  await nascondi(page, false);
+  await visibile(page, '#s-rivelazione');
+  if (SCATTI) await page.screenshot({ path: path.join(SCATTI, nomeDispositivo.replace(/\W+/g, '_') + '_rivelazione.png') });
+
+  // 5. pulsante Salta dopo 5 secondi → risultato con riga personale evidenziata
+  await page.waitForSelector('#btn-salta', { state: 'visible', timeout: 8000 });
+  await page.click('#btn-salta');
+  await visibile(page, '#s-risultato');
+  assert.equal(await page.textContent('#r-cm'), '187 cm');
+  assert.equal(await page.textContent('#r-kg'), '12,4 kg');
+  assert.equal(await page.textContent('#r-pos'), '2º');
+  assert.equal(await page.textContent('#riga-io .nome'), 'Tester');
+  assert.equal(await page.locator('#r-classifica tr').count(), 2);
+  if (SCATTI) await page.screenshot({ path: path.join(SCATTI, nomeDispositivo.replace(/\W+/g, '_') + '_risultato.png'), fullPage: true });
+
+  // 6. ricarica dopo aver visto l'animazione: direttamente il risultato
+  await page.reload();
+  await visibile(page, '#s-risultato');
+  // "Rivedi l'animazione"
+  await page.click('#btn-rivedi');
+  await visibile(page, '#s-rivelazione');
+
+  // 7. gli altri telefoni (visibili) ci arrivano col polling; chi non ha votato vede comunque i risultati
+  await visibile(p2, '#s-rivelazione');
+  await p3.waitForSelector('#s-risultato', { state: 'visible', timeout: 40000 });
+  assert.equal(await p3.isVisible('#r-personale'), false);
+
+  // 8. reset: il telefono torna al modulo
+  await admin('admin_reset', { conferma: 'RESET' });
+  await p2.reload();
+  await visibile(p2, '#s-inserimento');
+
+  assert.deepEqual(errori, [], 'errori in console');
+  await ctx.close(); await ctx2.close(); await ctx3.close();
+}
+
+async function pannelloAdmin(browser) {
+  console.log('— pannello admin (iPhone)');
+  await admin('admin_reset', { conferma: 'RESET' });
+  await fetch(API, { method: 'POST', body: JSON.stringify({ action: 'invia', deviceId: 'e2e-device-000000001', nome: 'Anna', cm: 180, kg: 12 }) });
+  await fetch(API, { method: 'POST', body: JSON.stringify({ action: 'invia', deviceId: 'e2e-device-000000002', nome: 'Burlone', cm: 999, kg: 199 }) });
+  const ctx = await browser.newContext({ ...devices['iPhone 13'] });
+  const page = await ctx.newPage();
+  const dialoghi = [];
+  page.on('dialog', async (d) => {
+    dialoghi.push(d.message());
+    if (d.type() === 'prompt') await d.accept('RESET'); else await d.accept();
+  });
+  await page.goto(SITO + 'admin.html');
+  await page.fill('#pin', 'sbagliato');
+  await page.click('#form-pin button');
+  await page.waitForFunction(() => /PIN errato/.test(document.getElementById('esito').textContent));
+  assert.equal(await page.isVisible('#pannello'), false);
+  await page.fill('#pin', PIN);
+  await page.click('#form-pin button');
+  await visibile(page, '#pannello');
+  assert.equal(await page.textContent('#conteggio'), '2');
+  if (SCATTI) await page.screenshot({ path: path.join(SCATTI, 'admin.png'), fullPage: true });
+
+  await page.click('#stime tr:has-text("Burlone") button');
+  await page.waitForFunction(() => document.getElementById('conteggio').textContent === '1');
+  await page.click('#btn-chiudi');
+  await page.waitForFunction(() => document.getElementById('fase').textContent === 'chiuso');
+  await page.fill('#reale-cm', '187');
+  await page.fill('#reale-kg', '12,4');
+  await page.click('#form-rivela button');
+  await page.waitForFunction(() => document.getElementById('fase').textContent === 'rivelato');
+  assert.ok(dialoghi.some((d) => d.startsWith('Confermi 187 cm e 12,4 kg?')), dialoghi.join(' | '));
+  await page.click('#btn-annulla');
+  await page.waitForFunction(() => document.getElementById('fase').textContent === 'chiuso');
+  await page.click('#btn-reset');
+  await page.waitForFunction(() => document.getElementById('fase').textContent === 'aperto' &&
+    document.getElementById('conteggio').textContent === '0');
+  await ctx.close();
+}
+
+(async () => {
+  execSync('npx vite build', { cwd: RADICE, env: { ...process.env, VITE_API_URL: API }, stdio: 'inherit' });
+  const figli = [
+    spawn('node', ['tools/mock-server.cjs', '8787'], { cwd: RADICE, env: { ...process.env, ADMIN_PIN: PIN }, stdio: 'ignore' }),
+    spawn('npx', ['vite', 'preview', '--port', '4173', '--strictPort'], { cwd: RADICE, stdio: 'ignore' })
+  ];
+  let codice = 0;
+  let browser;
+  try {
+    await aspettaHttp(API + '?action=stato');
+    await aspettaHttp(SITO);
+    browser = await chromium.launch();
+    await flusso(browser, 'iPhone 13');
+    await flusso(browser, 'Pixel 5');
+    await pannelloAdmin(browser);
+    console.log('E2E OK');
+  } catch (e) {
+    console.error('E2E FALLITO:', e);
+    codice = 1;
+  } finally {
+    if (browser) await browser.close();
+    figli.forEach((f) => f.kill());
+  }
+  process.exit(codice);
+})();

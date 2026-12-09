@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="it">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#1b0f0c">
+  <meta name="robots" content="noindex">
+  <title>Regia – Occhio al Salame!</title>
+  <link rel="stylesheet" href="./src/style.css">
+</head>
+<body class="admin">
+  <main id="app">
+    <header class="testata">
+      <p class="evento">Pannello di regia</p>
+      <h1>Occhio al Salame!</h1>
+    </header>
+
+    <section id="accesso" class="schermata">
+      <form id="form-pin">
+        <label for="pin">PIN amministratore</label>
+        <input id="pin" type="password" autocomplete="off" maxlength="64" required>
+        <button type="submit" class="bottone principale">Entra</button>
+      </form>
+    </section>
+
+    <p id="esito" class="esito" role="status"></p>
+
+    <section id="pannello" hidden>
+      <div class="blocco">
+        <h2>Stato</h2>
+        <p><span class="fase" id="fase">–</span> · <span id="conteggio">0</span> stime valide</p>
+        <p class="nota piccola" id="reali"></p>
+        <div class="riga-bottoni">
+          <button id="btn-chiudi" class="bottone secondario" type="button">Chiudi giocate</button>
+          <button id="btn-riapri" class="bottone secondario" type="button">Riapri giocate</button>
+        </div>
+      </div>
+
+      <div class="blocco" id="blocco-rivela">
+        <h2>Misure reali + Rivela</h2>
+        <form id="form-rivela">
+          <label for="reale-cm">Lunghezza reale del salame (cm)</label>
+          <input id="reale-cm" type="text" inputmode="decimal" autocomplete="off" placeholder="es. 187">
+          <label for="reale-kg">Peso reale del formaggio (kg)</label>
+          <input id="reale-kg" type="text" inputmode="decimal" autocomplete="off" placeholder="es. 12,4">
+          <button type="submit" class="bottone principale">Rivela…</button>
+        </form>
+      </div>
+
+      <div class="blocco">
+        <h2>Stime <button id="btn-aggiorna" class="mini" type="button" style="float:right;border-color:var(--oro);color:var(--oro)">Aggiorna</button></h2>
+        <table>
+          <thead><tr><th>Ora</th><th>Nome</th><th>cm</th><th>kg</th><th></th></tr></thead>
+          <tbody id="stime"></tbody>
+        </table>
+      </div>
+
+      <div class="blocco">
+        <h2>Emergenze</h2>
+        <button id="btn-annulla" class="bottone secondario" type="button">Annulla rivelazione</button>
+        <button id="btn-reset" class="bottone pericolo" type="button">Reset: cancella tutte le stime</button>
+      </div>
+    </section>
+  </main>
+  <script type="module" src="./src/admin.js"></script>
+</body>
+</html>

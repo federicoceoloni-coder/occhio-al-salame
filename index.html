@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="it">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#1b0f0c">
+  <meta name="robots" content="noindex">
+  <title>Occhio al Salame!</title>
+  <link rel="stylesheet" href="./src/style.css">
+</head>
+<body>
+  <div id="neve" aria-hidden="true"></div>
+  <main id="app">
+    <header class="testata">
+      <p class="evento" id="evento"></p>
+      <h1 id="titolo">Occhio al Salame!</h1>
+      <p class="sottotitolo" id="sottotitolo"></p>
+    </header>
+
+    <div id="scena" class="scena" aria-hidden="true"></div>
+
+    <div id="avviso" class="avviso" role="status" hidden></div>
+
+    <section id="s-caricamento" class="schermata">
+      <p class="grande">Sto affettando i dati…</p>
+    </section>
+
+    <section id="s-inserimento" class="schermata" hidden>
+      <p class="intro">Quanto è lungo il salame? Quanto pesa il formaggio?<br>Una sola stima a testa: pensaci bene.</p>
+      <form id="modulo" novalidate>
+        <label for="f-nome">Il tuo nome</label>
+        <input id="f-nome" name="nome" type="text" maxlength="30" autocomplete="off" autocapitalize="words" placeholder="es. Mario R." required>
+        <label for="f-cm">Lunghezza del salame <span class="unita">(cm)</span></label>
+        <input id="f-cm" name="cm" type="text" inputmode="decimal" maxlength="8" autocomplete="off" placeholder="es. 150" required>
+        <label for="f-kg">Peso del formaggio <span class="unita">(kg)</span></label>
+        <input id="f-kg" name="kg" type="text" inputmode="decimal" maxlength="8" autocomplete="off" placeholder="es. 12,5" required>
+        <p id="errore-modulo" class="errore" role="alert" hidden></p>
+        <button id="btn-invia" type="submit" class="bottone principale">Gioca la mia stima</button>
+      </form>
+    </section>
+
+    <section id="s-attesa" class="schermata" hidden>
+      <p class="grande ok">Stima registrata ✓</p>
+      <div class="riepilogo">
+        <p class="chi" id="a-nome"></p>
+        <div class="coppia">
+          <div><span class="etichetta">Salame</span><span class="valore" id="a-cm"></span></div>
+          <div><span class="etichetta">Formaggio</span><span class="valore" id="a-kg"></span></div>
+        </div>
+      </div>
+      <p class="contatore" id="a-contatore"></p>
+      <p class="nota" id="a-fase"></p>
+      <p class="frase" id="a-frase"></p>
+      <p class="nota piccola">Tieni aperta questa pagina: i risultati arrivano qui.</p>
+    </section>
+
+    <section id="s-chiuso" class="schermata" hidden>
+      <p class="grande">Giocate chiuse!</p>
+      <p class="intro">Il salame non aspetta nessuno. Ma resta qui: tra poco scopriamo chi ha l'occhio più fino.</p>
+      <p class="contatore" id="c-contatore"></p>
+    </section>
+
+    <section id="s-rivelazione" class="schermata" hidden>
+      <div id="rivelazione"></div>
+      <button id="btn-salta" type="button" class="bottone secondario" hidden>Salta</button>
+    </section>
+
+    <section id="s-risultato" class="schermata" hidden>
+      <div class="reali">
+        <div><span class="etichetta">Il salame misura</span><span class="valore" id="r-cm"></span></div>
+        <div><span class="etichetta">Il formaggio pesa</span><span class="valore" id="r-kg"></span></div>
+      </div>
+      <div id="r-personale" class="personale" hidden>
+        <p class="posizione"><span id="r-pos"></span><span class="su" id="r-su"></span></p>
+        <p class="titolo-scherzoso" id="r-titolo"></p>
+        <p class="scarto" id="r-scarto-cm"></p>
+        <p class="scarto" id="r-scarto-kg"></p>
+      </div>
+      <h2>Il podio</h2>
+      <ol id="r-podio" class="podio"></ol>
+      <button id="btn-rivedi" type="button" class="bottone secondario">Rivedi l'animazione</button>
+      <h2>Classifica completa</h2>
+      <div class="tabella-wrap">
+        <table class="classifica">
+          <thead><tr><th>#</th><th>Nome</th><th>Salame</th><th>Formaggio</th><th>Errore</th></tr></thead>
+          <tbody id="r-classifica"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <footer class="piede">
+      <span class="logo-pill"><img src="./logo.jpg" alt="ESA-Com" width="120" height="63"></span>
+    </footer>
+  </main>
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>
