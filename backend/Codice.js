@@ -330,7 +330,8 @@ function azioneAdmin_(azione, d) {
       case 'admin_elimina': return adminElimina_(st, d);
       case 'admin_chiudi': return adminFase_(st, 'aperto', 'chiuso');
       case 'admin_riapri': return adminFase_(st, 'chiuso', 'aperto');
-      case 'admin_rivela': return adminRivela_(st, d);
+      case 'admin_misure': return adminMisure_(st, d);
+      case 'admin_pubblica': return adminPubblica_(st);
       case 'admin_annulla_rivelazione': return adminAnnulla_(st);
       case 'admin_reset': return adminReset_(st, d);
     }
@@ -340,24 +341,44 @@ function azioneAdmin_(azione, d) {
   }
 }
 
+/*
+ * Le misure reali vengono inserite dalla regia a inizio serata e stanno in una Script Property a parte
+ * (MISURE): non entrano nello stato in cache letto dal polling, quindi nessuna risposta pubblica
+ * può contenerle prima della pubblicazione.
+ */
+function leggiMisure_() {
+  var p = PropertiesService.getScriptProperties().getProperty('MISURE');
+  return p ? JSON.parse(p) : null;
+}
+
 function statoAdmin_(st) {
   return { fase: st.fase, versione: st.versione, conteggio: conteggio_(st, CacheService.getScriptCache().get('cnt')),
-    reale: st.fase === 'rivelato' ? { cm: st.realeCm, kg: st.realeKg } : null };
+    reale: leggiMisure_(), pubblicato: st.fase === 'rivelato' };
 }
 
 function adminElenco_(st) {
-  riallinea_(st);
+  var valide = riallinea_(st);
   scriviStato_(st);
   var stime = leggiRighe_().map(function (r) {
     return { id: r.id, nome: r.nome, cm: r.cm, kg: r.kg, timestamp: r.timestamp, eliminata: r.eliminata, doppia: r.doppia };
   });
   var out = { ok: true, stato: statoAdmin_(st), stime: stime };
-  if (st.fase === 'rivelato') {
-    // Dopo la rivelazione la regia vede podi e classifiche, per annunciarli.
-    var r = leggiRisultatiDaFoglio_();
-    if (r) { out.podio = r.pubblici.podio; out.classifica = r.pubblici.classifica; }
+  var m = out.stato.reale;
+  if (m) {
+    // Classifiche in tempo reale per la regia (solo con il PIN), anche prima della pubblicazione.
+    var r = calcolaRisultati(valide, m.cm, m.kg);
+    out.podio = r.pubblici.podio;
+    out.classifica = r.pubblici.classifica;
   }
   return out;
+}
+
+function adminMisure_(st, d) {
+  if (st.fase === 'rivelato') return errore_('fase', 'Risultati già pubblicati: annulla la pubblicazione per cambiare le misure.');
+  var m = validaMisureReali(d);
+  if (!m.ok) return m;
+  PropertiesService.getScriptProperties().setProperty('MISURE', JSON.stringify(m.valori));
+  return { ok: true, stato: statoAdmin_(st) };
 }
 
 function adminFase_(st, da, a) {
@@ -385,28 +406,25 @@ function adminElimina_(st, d) {
   return { ok: true, stato: statoAdmin_(st) };
 }
 
-function adminRivela_(st, d) {
-  if (st.fase === 'rivelato') return errore_('fase', 'I risultati sono già stati rivelati.');
-  var m = validaMisureReali(d);
-  if (!m.ok) return m;
+function adminPubblica_(st) {
+  if (st.fase === 'rivelato') return errore_('fase', 'I risultati sono già stati pubblicati.');
+  var m = leggiMisure_();
+  if (!m) return errore_('misure', 'Inserisci prima le misure reali.');
   var stime = riallinea_(st);
-  if (d.conferma !== true) {
-    // Primo passaggio: solo riepilogo, non cambia nulla.
-    return { ok: true, riepilogo: m.valori, stime: stime.length };
-  }
-  var r = calcolaRisultati(stime, m.valori.cm, m.valori.kg);
+  var r = calcolaRisultati(stime, m.cm, m.kg);
   salvaRisultati_(r);
-  st.fase = 'rivelato';
+  st.fase = 'rivelato'; // pubblicare chiude anche le giocate
   st.versione++;
-  st.realeCm = m.valori.cm;
-  st.realeKg = m.valori.kg;
+  st.realeCm = m.cm;
+  st.realeKg = m.kg;
   st.rivelatoAt = Date.now();
   scriviStato_(st);
   return { ok: true, stato: statoAdmin_(st), podio: r.pubblici.podio };
 }
 
+/** Torna a "chiuso" e ritira i risultati dai telefoni. Le misure restano, così si possono correggere. */
 function adminAnnulla_(st) {
-  if (st.fase !== 'rivelato') return errore_('fase', 'Non c\'è nessuna rivelazione da annullare.');
+  if (st.fase !== 'rivelato') return errore_('fase', 'Non c\'è nessuna pubblicazione da annullare.');
   st.fase = 'chiuso';
   st.versione++;
   delete st.realeCm;
@@ -423,6 +441,7 @@ function adminReset_(st, d) {
   sh.clearContents();
   sh.appendRow(INTESTAZIONI);
   cancellaRisultati_();
+  PropertiesService.getScriptProperties().deleteProperty('MISURE');
   var nuovo = statoIniziale_();
   nuovo.versione = st.versione + 1;
   nuovo.epoca = st.epoca + 1; // le chiavi d'indice contengono l'epoca: quelle vecchie non valgono più

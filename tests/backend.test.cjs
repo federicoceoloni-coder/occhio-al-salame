@@ -7,6 +7,10 @@ const PIN = '123456';
 const dev = (n) => 'device-' + String(n).padStart(12, '0');
 const invia = (a, n, nome, cm, kg) => a.post({ action: 'invia', deviceId: dev(n), nome, cm, kg });
 const admin = (a, action, extra = {}) => a.post({ action, pin: PIN, ...extra });
+const pubblica = (a, cm, kg) => {
+  const m = admin(a, 'admin_misure', { cm, kg });
+  return m.ok ? admin(a, 'admin_pubblica') : m;
+};
 
 test('flusso completo: invio → chiusura → rivelazione → risultato', () => {
   const a = creaAmbiente({ pin: PIN });
@@ -15,18 +19,14 @@ test('flusso completo: invio → chiusura → rivelazione → risultato', () => 
 
   assert.equal(invia(a, 1, 'Anna', '180', '12,0').ok, true);
   assert.equal(invia(a, 2, 'Bruno', '187', '12.4').ok, true);
-  assert.equal(admin(a, 'admin_elenco').podio, undefined);
+  assert.equal(admin(a, 'admin_elenco').podio, undefined, 'senza misure niente classifica');
   assert.equal(invia(a, 3, 'Carla', '250', '12,5').ok, true);
   assert.equal(a.get({ action: 'stato' }).conteggio, 3);
 
   assert.equal(admin(a, 'admin_chiudi').stato.fase, 'chiuso');
   assert.equal(invia(a, 4, 'Dario', '100', '10').errore, 'chiuso');
 
-  const riepilogo = admin(a, 'admin_rivela', { cm: '187', kg: '12,4' });
-  assert.deepEqual(riepilogo.riepilogo, { cm: 187, kg: 12.4 });
-  assert.equal(a.get({ action: 'stato' }).fase, 'chiuso', 'il riepilogo non deve rivelare');
-
-  assert.equal(admin(a, 'admin_rivela', { cm: '187', kg: '12,4', conferma: true }).ok, true);
+  assert.equal(pubblica(a, '187', '12,4').ok, true);
   s = a.get({ action: 'stato', deviceId: dev(1) });
   assert.equal(s.fase, 'rivelato');
   assert.deepEqual(s.reale, { cm: 187, kg: 12.4 });
@@ -106,22 +106,22 @@ test('elimina: sparisce dal conteggio, il device viene avvisato e può rigiocare
   assert.equal(a.get({ action: 'stato', deviceId: dev(1) }).eliminata, undefined);
   assert.equal(invia(a, 2, 'Burlone', '170', '11').ok, true);
   assert.equal(a.get({ action: 'stato', deviceId: dev(2) }).eliminata, undefined);
-  admin(a, 'admin_rivela', { cm: 187, kg: 12.4, conferma: true });
+  pubblica(a, 187, 12.4);
   assert.equal(a.get({ action: 'stato' }).classifica.length, 2);
   assert.equal(admin(a, 'admin_elimina', { id }).errore, 'fase');
 });
 
-test('annulla rivelazione: torna a chiuso e le misure spariscono', () => {
+test('annulla pubblicazione: torna a chiuso e le misure spariscono dai telefoni', () => {
   const a = creaAmbiente({ pin: PIN });
   invia(a, 1, 'Anna', '180', '12');
-  admin(a, 'admin_rivela', { cm: '817', kg: '12,4', conferma: true });
+  pubblica(a, '817', '12,4');
   const v = a.get({ action: 'stato' }).versione;
   assert.equal(admin(a, 'admin_annulla_rivelazione').stato.fase, 'chiuso');
   const s = a.get({ action: 'stato', deviceId: dev(1) });
   assert.equal(s.fase, 'chiuso');
   assert.ok(s.versione > v);
   assert.ok(!JSON.stringify(s).includes('817'));
-  admin(a, 'admin_rivela', { cm: '187', kg: '12,4', conferma: true });
+  pubblica(a, '187', '12,4');
   assert.equal(a.get({ action: 'stato' }).reale.cm, 187);
 });
 
@@ -133,13 +133,13 @@ test('riapri e transizioni non valide', () => {
   assert.equal(admin(a, 'admin_riapri').stato.fase, 'aperto');
   assert.equal(invia(a, 1, 'Anna', '180', '12').ok, true);
   assert.equal(admin(a, 'admin_annulla_rivelazione').errore, 'fase');
-  assert.equal(admin(a, 'admin_rivela', { cm: 'x', kg: '1', conferma: true }).errore, 'cm');
+  assert.equal(pubblica(a, 'x', '1').errore, 'cm');
 });
 
 test('reset: richiede conferma, cancella tutto, nuova epoca', () => {
   const a = creaAmbiente({ pin: PIN });
   invia(a, 1, 'Anna', '180', '12');
-  admin(a, 'admin_rivela', { cm: 187, kg: 12.4, conferma: true });
+  pubblica(a, 187, 12.4);
   assert.equal(admin(a, 'admin_reset').errore, 'conferma');
   assert.equal(admin(a, 'admin_reset', { conferma: 'RESET' }).ok, true);
   const s = a.get({ action: 'stato', deviceId: dev(1) });
@@ -157,7 +157,7 @@ test('cache scaduta: stato, indice e risultati si rigenerano', () => {
   a.svuotaCache();
   assert.equal(invia(a, 1, 'Anna', '111', '11').giaRegistrata, true);
   assert.equal(invia(a, 2, 'anna', '150', '10').errore, 'nome_duplicato');
-  admin(a, 'admin_rivela', { cm: 187, kg: 12.4, conferma: true });
+  pubblica(a, 187, 12.4);
   a.svuotaCache();
   const s = a.get({ action: 'stato', deviceId: dev(1) });
   assert.equal(s.fase, 'rivelato');
@@ -169,7 +169,7 @@ test('dimensioni: 300 stime stanno nei limiti di cache (100 KB) e properties (9 
   for (let i = 0; i < 300; i++) {
     assert.equal(invia(a, i, 'Partecipante Lungo Nome ' + i, String(100 + i), String(5 + i / 10)).ok, true);
   }
-  admin(a, 'admin_rivela', { cm: 187, kg: 12.4, conferma: true });
+  pubblica(a, 187, 12.4);
   for (const [k, e] of a.cache) assert.ok(e.v.length < 95000, k + ' = ' + e.v.length);
   assert.ok(a.props.get('STATO').length < 1000);
   assert.equal(a.get({ action: 'stato' }).classifica.length, 300);
@@ -186,7 +186,7 @@ test('doppione dello stesso dispositivo (gara tra due invii): vale la prima riga
   assert.equal(elenco.stato.conteggio, 2);
   assert.equal(elenco.stime.find((s) => s.id === 'sdoppia').doppia, true);
   assert.equal(a.get({ action: 'stato' }).conteggio, 2);
-  admin(a, 'admin_rivela', { cm: 187, kg: 12.4, conferma: true });
+  pubblica(a, 187, 12.4);
   const s = a.get({ action: 'stato', deviceId: dev(1) });
   assert.equal(s.classifica.length, 2);
   assert.equal(s.personale.nome, 'Anna');
@@ -207,4 +207,41 @@ test('conteggio: segue invii, eliminazioni e reset anche a cache svuotata', () =
   assert.equal(a.get({ action: 'stato' }).conteggio, 6, 'al primo invio l\'indice si ricostruisce dal foglio');
   admin(a, 'admin_reset', { conferma: 'RESET' });
   assert.equal(a.get({ action: 'stato' }).conteggio, 0);
+});
+
+test('misure a inizio serata: classifica in tempo reale solo per la regia, niente trapela ai telefoni', () => {
+  const a = creaAmbiente({ pin: PIN });
+  assert.deepEqual(admin(a, 'admin_misure', { cm: '333,3', kg: '44,4' }).stato.reale, { cm: 333.3, kg: 44.4 });
+  invia(a, 1, 'Anna', '300', '40');
+  let regia = admin(a, 'admin_elenco');
+  assert.deepEqual(regia.podio.salame.map((p) => p.nome), ['Anna']);
+  assert.equal(regia.stato.pubblicato, false);
+  invia(a, 2, 'Bruno', '333', '10');
+  regia = admin(a, 'admin_elenco');
+  assert.deepEqual(regia.podio.salame.map((p) => p.nome), ['Bruno', 'Anna'], 'la classifica segue le nuove stime');
+  assert.deepEqual(regia.podio.formaggio.map((p) => p.nome), ['Anna', 'Bruno']);
+
+  // i telefoni non vedono né misure né classifiche, in nessuna risposta, con o senza cache
+  const pubbliche = () => [a.get({ action: 'stato' }), a.get({ action: 'stato', deviceId: dev(1) }),
+    invia(a, 1, 'Anna', '300', '40'), invia(a, 3, 'Carla', '200', '20'), a.post({ action: 'admin_elenco', pin: 'no' })];
+  for (const r of [...pubbliche(), ...(a.svuotaCache(), pubbliche())]) {
+    const t = JSON.stringify(r);
+    assert.ok(!t.includes('333') && !t.includes('44.4') && !t.includes('podio') && !t.includes('Bruno'), t);
+  }
+  assert.ok(![...a.cache.values()].some((e) => e.v.includes('333.3')), 'le misure non stanno in cache');
+
+  // correzione delle misure prima di pubblicare, poi un solo comando pubblica
+  admin(a, 'admin_misure', { cm: '301', kg: '40' });
+  assert.equal(admin(a, 'admin_pubblica').ok, true);
+  const s = a.get({ action: 'stato', deviceId: dev(2) });
+  assert.deepEqual(s.reale, { cm: 301, kg: 40 });
+  assert.deepEqual(s.podio.salame.map((p) => p.nome), ['Anna', 'Bruno', 'Carla']);
+  assert.equal(admin(a, 'admin_misure', { cm: '100', kg: '10' }).errore, 'fase');
+
+  // annulla: i telefoni tornano in attesa, le misure restano alla regia; il reset le cancella
+  admin(a, 'admin_annulla_rivelazione');
+  assert.ok(!JSON.stringify(a.get({ action: 'stato', deviceId: dev(2) })).includes('301'));
+  assert.deepEqual(admin(a, 'admin_elenco').stato.reale, { cm: 301, kg: 40 });
+  admin(a, 'admin_reset', { conferma: 'RESET' });
+  assert.equal(admin(a, 'admin_elenco').stato.reale, null);
 });

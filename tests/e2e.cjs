@@ -88,7 +88,8 @@ async function flusso(browser, nomeDispositivo) {
   await nascondi(page, true);
   let chiamate = 0;
   page.on('request', (r) => { if (r.url().includes('action=stato')) chiamate++; });
-  assert.equal((await admin('admin_rivela', { cm: '187', kg: '12,4', conferma: true })).ok, true);
+  assert.equal((await admin('admin_misure', { cm: '187', kg: '12,4' })).ok, true);
+  assert.equal((await admin('admin_pubblica')).ok, true);
   await pausa(13000);
   assert.equal(chiamate, 0, 'niente polling a pagina nascosta');
   assert.equal(await page.isVisible('#s-attesa'), true);
@@ -190,19 +191,32 @@ async function pannelloAdmin(browser) {
   assert.equal(await page.textContent('#conteggio'), '2');
   if (SCATTI) await page.screenshot({ path: path.join(SCATTI, 'admin.png'), fullPage: true });
 
-  await page.click('#stime tr:has-text("Burlone") button');
-  await page.waitForFunction(() => document.getElementById('conteggio').textContent === '1');
-  await page.click('#btn-chiudi');
-  await page.waitForFunction(() => document.getElementById('fase').textContent === 'chiuso');
+  // misure a inizio serata → podi in tempo reale per la regia, prima di pubblicare
+  assert.equal(await page.isVisible('#blocco-podi'), false);
+  assert.equal(await page.isDisabled('#btn-pubblica'), true);
   await page.fill('#reale-cm', '187');
   await page.fill('#reale-kg', '12,4');
-  await page.click('#form-rivela button');
-  await page.waitForFunction(() => document.getElementById('fase').textContent === 'rivelato');
+  await page.click('#btn-misure');
   await visibile(page, '#blocco-podi');
+  assert.equal(await page.textContent('#misure-attuali'), '187 cm · 12,4 kg');
   assert.equal(await page.textContent('#p-podio-cm .g1 .nome'), 'Anna');
-  assert.equal(await page.textContent('#p-podio-kg .g1 .nome'), 'Anna');
-  if (SCATTI) await page.screenshot({ path: path.join(SCATTI, 'admin_podi.png'), fullPage: true });
+  assert.equal(await page.textContent('#p-podio-cm .g2 .nome'), 'Burlone');
+  assert.match(await page.textContent('#podi-stato'), /provvisoria/);
+  // arriva una stima migliore: il podio si aggiorna da solo
+  await fetch(API, { method: 'POST', body: JSON.stringify({ action: 'invia', deviceId: 'e2e-device-000000003', nome: 'Carla', cm: 187, kg: 12.4 }) });
+  await page.waitForFunction(() => { const n = document.querySelector('#p-podio-cm .g1 .nome'); return n && n.textContent === 'Carla'; }, null, { timeout: 20000 });
+  // i telefoni intanto non sanno nulla
+  assert.ok(!JSON.stringify(await (await fetch(API + '?action=stato')).json()).includes('187'));
+
+  await page.click('#stime tr:has-text("Burlone") button');
+  await page.waitForFunction(() => document.getElementById('conteggio').textContent === '2');
+  await page.click('#btn-pubblica');
+  await page.waitForFunction(() => document.getElementById('fase').textContent === 'rivelato');
   assert.ok(dialoghi.some((d) => d.startsWith('Confermi 187 cm e 12,4 kg?')), dialoghi.join(' | '));
+  assert.match(await page.textContent('#podi-stato'), /definitiva/);
+  assert.equal(await page.isVisible('#blocco-pubblica'), false);
+  assert.equal((await (await fetch(API + '?action=stato')).json()).reale.cm, 187);
+  if (SCATTI) await page.screenshot({ path: path.join(SCATTI, 'admin_podi.png'), fullPage: true });
   await page.click('#btn-annulla');
   await page.waitForFunction(() => document.getElementById('fase').textContent === 'chiuso');
   await page.click('#btn-reset');

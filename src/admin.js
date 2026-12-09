@@ -43,11 +43,16 @@ function disegnaStato(st) {
   $('fase').textContent = st.fase;
   $('conteggio').textContent = st.conteggio;
   $('conteggio-etichetta').textContent = st.conteggio === 1 ? 'stima valida' : 'stime valide';
-  $('reali').textContent = st.reale ? 'Misure rivelate: ' + cm(st.reale.cm) + ' e ' + kg(st.reale.kg) : '';
+  $('reali').textContent = st.pubblicato ? 'Risultati pubblicati: i telefoni li stanno vedendo.' : '';
+  $('misure-attuali').hidden = !st.reale;
+  if (st.reale) $('misure-attuali').textContent = cm(st.reale.cm) + ' · ' + kg(st.reale.kg);
+  $('form-misure').hidden = st.pubblicato;
+  $('btn-misure').textContent = st.reale ? 'Correggi misure' : 'Salva misure';
+  $('blocco-pubblica').hidden = st.pubblicato;
+  $('btn-pubblica').disabled = !st.reale;
   $('btn-chiudi').disabled = st.fase !== 'aperto';
   $('btn-riapri').disabled = st.fase !== 'chiuso';
   $('btn-annulla').disabled = st.fase !== 'rivelato';
-  $('blocco-rivela').hidden = st.fase === 'rivelato';
 }
 
 function disegnaStime(stime) {
@@ -80,8 +85,9 @@ function disegnaPodi(r) {
   $('blocco-podi').hidden = !visibile;
   if (!visibile) return;
   const reale = r.stato.reale;
-  $('p-reale-cm').textContent = '(reale: ' + cm(reale.cm) + ')';
-  $('p-reale-kg').textContent = '(reale: ' + kg(reale.kg) + ')';
+  $('podi-stato').textContent = r.stato.pubblicato
+    ? 'Classifica definitiva, pubblicata.'
+    : 'Classifica provvisoria in tempo reale (' + r.stato.conteggio + ' stime) — la vede solo la regia.';
   const medaglie = ['🥇', '🥈', '🥉'];
   [['cm', 'salame', 'posCm'], ['kg', 'formaggio', 'posKg']].forEach(([tipo, chiave, pos]) => {
     const fmt = (x) => (tipo === 'cm' ? cm(x.cm) : kg(x.kg));
@@ -131,24 +137,30 @@ $('btn-aggiorna').onclick = carica;
 $('btn-chiudi').onclick = async () => { if (await azione('admin_chiudi')) carica(); };
 $('btn-riapri').onclick = async () => { if (await azione('admin_riapri')) carica(); };
 
-$('form-rivela').addEventListener('submit', async (ev) => {
+$('form-misure').addEventListener('submit', async (ev) => {
   ev.preventDefault();
   const misure = { cm: $('reale-cm').value.trim(), kg: $('reale-kg').value.trim() };
-  const prova = await azione('admin_rivela', misure); // primo passaggio: solo riepilogo dal server
-  if (!prova) return;
-  const testo = 'Confermi ' + cm(prova.riepilogo.cm) + ' e ' + kg(prova.riepilogo.kg) + '?\n\n' +
-    prova.stime + ' stime in gara. Tutti i telefoni vedranno subito i risultati.';
-  if (!confirm(testo)) return esito('Rivelazione non confermata.');
-  const r = await azione('admin_rivela', Object.assign({ conferma: true }, misure));
-  if (r) {
+  if (!confirm('Salvo come misure reali ' + misure.cm + ' cm e ' + misure.kg + ' kg?\n\nLe vede solo la regia, fino alla pubblicazione.')) return;
+  if (await azione('admin_misure', misure)) {
     $('reale-cm').value = ''; $('reale-kg').value = '';
-    await carica();
-    esito('Rivelato! I podi sono qui sotto.');
+    carica();
   }
 });
 
+$('btn-pubblica').onclick = async () => {
+  const r0 = await azione('admin_elenco'); // dati freschi per il riepilogo
+  if (!r0 || !r0.stato.reale) return;
+  const testo = 'Confermi ' + cm(r0.stato.reale.cm) + ' e ' + kg(r0.stato.reale.kg) + '?\n\n' +
+    r0.stato.conteggio + ' stime in gara. Le giocate si chiudono e tutti i telefoni vedranno subito i risultati.';
+  if (!confirm(testo)) return esito('Pubblicazione non confermata.');
+  if (await azione('admin_pubblica')) {
+    await carica();
+    esito('Pubblicato! I telefoni stanno ricevendo i risultati.');
+  }
+};
+
 $('btn-annulla').onclick = async () => {
-  if (!confirm('Annullare la rivelazione? I telefoni torneranno in attesa e potrai reinserire le misure.')) return;
+  if (!confirm('Annullare la pubblicazione? I telefoni torneranno in attesa e potrai correggere le misure.')) return;
   if (await azione('admin_annulla_rivelazione')) carica();
 };
 
@@ -160,7 +172,7 @@ $('btn-reset').onclick = async () => {
 };
 
 // Aggiornamento automatico dell'elenco mentre il pannello è aperto e visibile.
-setInterval(() => { if (pin && !$('pannello').hidden && !document.hidden && !occupato) carica(); }, 15000);
+setInterval(() => { if (pin && !$('pannello').hidden && !document.hidden && !occupato) carica(); }, 10000);
 
 if (!API_URL) esito('Configurazione mancante: apiUrl non impostato.');
 else if (pin) carica();

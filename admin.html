@@ -36,10 +36,23 @@
         </div>
       </div>
 
+      <div class="blocco" id="blocco-misure">
+        <h2>1 · Misure reali <span class="nota piccola">(le vede solo la regia)</span></h2>
+        <p class="fase" id="misure-attuali" hidden></p>
+        <form id="form-misure">
+          <label for="reale-cm">Lunghezza reale del salame (cm)</label>
+          <input id="reale-cm" type="text" inputmode="decimal" autocomplete="off" placeholder="es. 187">
+          <label for="reale-kg">Peso reale del formaggio (kg)</label>
+          <input id="reale-kg" type="text" inputmode="decimal" autocomplete="off" placeholder="es. 12,4">
+          <button type="submit" class="bottone secondario" id="btn-misure">Salva misure</button>
+        </form>
+      </div>
+
       <div class="blocco annuncio" id="blocco-podi" hidden>
-        <h2>🥇 Podio del salame <span class="nota piccola" id="p-reale-cm"></span></h2>
+        <p class="nota piccola" id="podi-stato"></p>
+        <h2>🥇 Podio del salame</h2>
         <ol id="p-podio-cm" class="podio"></ol>
-        <h2 style="margin-top:18px">🥇 Podio del formaggio <span class="nota piccola" id="p-reale-kg"></span></h2>
+        <h2 style="margin-top:18px">🥇 Podio del formaggio</h2>
         <ol id="p-podio-kg" class="podio"></ol>
         <details>
           <summary>Classifica completa del salame</summary>
@@ -51,15 +64,10 @@
         </details>
       </div>
 
-      <div class="blocco" id="blocco-rivela">
-        <h2>Misure reali + Rivela</h2>
-        <form id="form-rivela">
-          <label for="reale-cm">Lunghezza reale del salame (cm)</label>
-          <input id="reale-cm" type="text" inputmode="decimal" autocomplete="off" placeholder="es. 187">
-          <label for="reale-kg">Peso reale del formaggio (kg)</label>
-          <input id="reale-kg" type="text" inputmode="decimal" autocomplete="off" placeholder="es. 12,4">
-          <button type="submit" class="bottone principale">Rivela…</button>
-        </form>
+      <div class="blocco" id="blocco-pubblica">
+        <h2>2 · Pubblica</h2>
+        <p class="nota piccola">Chiude le giocate e manda risultati e animazione a tutti i telefoni.</p>
+        <button id="btn-pubblica" class="bottone principale" type="button">Pubblica risultati</button>
       </div>
 
       <div class="blocco">
@@ -72,7 +80,7 @@
 
       <div class="blocco">
         <h2>Emergenze</h2>
-        <button id="btn-annulla" class="bottone secondario" type="button">Annulla rivelazione</button>
+        <button id="btn-annulla" class="bottone secondario" type="button">Annulla pubblicazione</button>
         <button id="btn-reset" class="bottone pericolo" type="button">Reset: cancella tutte le stime</button>
       </div>
     </section>
