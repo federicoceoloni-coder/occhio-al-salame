@@ -127,6 +127,39 @@ async function flusso(browser, nomeDispositivo) {
   await ctx.close(); await ctx2.close(); await ctx3.close();
 }
 
+async function scena(browser) {
+  console.log('— scena 3D e piani B');
+  await admin('admin_reset', { conferma: 'RESET' });
+  const apri = async (opzioni, url) => {
+    const ctx = await browser.newContext({ ...devices['Pixel 5'] });
+    if (opzioni.senzaWebgl) {
+      // WebGL disattivato: getContext non restituisce mai un contesto webgl
+      await ctx.addInitScript(() => {
+        const originale = HTMLCanvasElement.prototype.getContext;
+        HTMLCanvasElement.prototype.getContext = function (tipo, ...a) {
+          return /webgl/.test(tipo) ? null : originale.call(this, tipo, ...a);
+        };
+      });
+    }
+    if (opzioni.senzaTexture) await ctx.route('**/tex/*', (r) => r.abort());
+    const page = await ctx.newPage();
+    await page.goto(SITO + (url || ''));
+    await page.waitForSelector('#scena[data-tipo]', { timeout: 15000 });
+    const tipo = await page.getAttribute('#scena', 'data-tipo');
+    // in ogni caso il gioco resta giocabile
+    await gioca(page, 'Scena ' + Math.random().toString(36).slice(2, 7), '150', '10');
+    await visibile(page, '#s-attesa');
+    assert.equal(await page.getAttribute('#scena', 'data-tipo'), tipo);
+    if (SCATTI && opzioni.scatto) await page.screenshot({ path: path.join(SCATTI, opzioni.scatto) });
+    await ctx.close();
+    return tipo;
+  };
+  assert.equal(await apri({ scatto: 'attesa_3d.png' }), '3d');
+  assert.equal(await apri({ senzaWebgl: true, scatto: 'attesa_2d.png' }), '2d', 'WebGL disattivato → piano B 2D');
+  assert.equal(await apri({ senzaTexture: true }), '2d', 'texture non caricate → piano B 2D');
+  assert.equal(await apri({}, '?3d=glb'), '3d', 'GLB mancanti → modelli procedurali');
+}
+
 async function pannelloAdmin(browser) {
   console.log('— pannello admin (iPhone)');
   await admin('admin_reset', { conferma: 'RESET' });
@@ -178,9 +211,10 @@ async function pannelloAdmin(browser) {
   try {
     await aspettaHttp(API + '?action=stato');
     await aspettaHttp(SITO);
-    browser = await chromium.launch();
+    browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
     await flusso(browser, 'iPhone 13');
     await flusso(browser, 'Pixel 5');
+    await scena(browser);
     await pannelloAdmin(browser);
     console.log('E2E OK');
   } catch (e) {

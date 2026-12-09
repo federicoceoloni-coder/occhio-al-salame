@@ -3,6 +3,8 @@ import { leggiStato, scrivi } from './api.js';
 import { leggi, salva, rimuovi, deviceId } from './storage.js';
 import { FRASI_ATTESA, titoloScherzoso, fraseScarto, cm, kg, num } from './testi.js';
 import { avviaRivelazione } from './rivelazione.js';
+import { avviaScena2d, webglDisponibile } from './scena2d.js';
+import pubblico from '../config/pubblico.json';
 
 const $ = (id) => document.getElementById(id);
 const DEV = deviceId();
@@ -18,6 +20,26 @@ $('sottotitolo').textContent = SOTTOTITOLO;
 $('evento').textContent = EVENTO;
 document.title = TITOLO;
 
+/* ---------- scena 3D con piano B 2D ---------- */
+
+let scena = null;        // { tipo: '3d' | '2d', ... }
+let scenaRichiesta = false;
+
+function passaAl2d() {
+  if (scena && scena.tipo === '3d') scena.distruggi();
+  scena = avviaScena2d($('scena'));
+}
+
+function preparaScena() {
+  if (scenaRichiesta) return;
+  scenaRichiesta = true;
+  if (pubblico.modelli3d === '2d' || !webglDisponibile()) return passaAl2d();
+  import('./scena3d.js')
+    .then((m) => m.avviaScena3d($('scena'), { suTroppoLento: passaAl2d }))
+    .then((s) => { scena = s; })
+    .catch((e) => { console.warn("3D non disponibile:", e && e.message); passaAl2d(); });
+}
+
 /* ---------- schermate ---------- */
 
 function mostra(nome) {
@@ -27,6 +49,8 @@ function mostra(nome) {
     $('s-' + s).hidden = s !== nome;
   });
   document.body.dataset.schermata = nome;
+  if (nome === 'inserimento' || nome === 'attesa' || nome === 'chiuso') preparaScena();
+  if (scena && scena.aggiornaCiclo) scena.aggiornaCiclo();
   window.scrollTo(0, 0);
 }
 
