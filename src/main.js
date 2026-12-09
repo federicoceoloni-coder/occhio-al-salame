@@ -310,7 +310,7 @@ $('modulo').addEventListener('submit', async (ev) => {
   btn.textContent = 'Invio in corso…';
   let risposta = null;
   // L'invio è idempotente (un voto per dispositivo), quindi riprovare è sicuro.
-  for (let tentativo = 0; tentativo < 4 && !risposta; tentativo++) {
+  for (let tentativo = 0; tentativo < 6 && !risposta; tentativo++) {
     if (tentativo) await pausa(1200 * tentativo + Math.random() * 800);
     try {
       const r = await scrivi({ action: 'invia', deviceId: DEV, nome, cm: vCm, kg: vKg });

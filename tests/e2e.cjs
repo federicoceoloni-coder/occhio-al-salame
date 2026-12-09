@@ -89,7 +89,7 @@ async function flusso(browser, nomeDispositivo) {
   let chiamate = 0;
   page.on('request', (r) => { if (r.url().includes('action=stato')) chiamate++; });
   assert.equal((await admin('admin_rivela', { cm: '187', kg: '12,4', conferma: true })).ok, true);
-  await pausa(9000);
+  await pausa(13000);
   assert.equal(chiamate, 0, 'niente polling a pagina nascosta');
   assert.equal(await page.isVisible('#s-attesa'), true);
   await nascondi(page, false);
