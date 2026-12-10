@@ -180,7 +180,8 @@ export function avviaScena3d(contenitore, opzioni) {
     const camera = new PerspectiveCamera(32, 1, 0.1, 50);
     camera.position.set(0, 0.9, 5.7);
     camera.lookAt(0, 0.05, 0);
-    scena.add(new HemisphereLight(0xfff1d6, 0x4a2a1a, 1.5));
+    const emisfero = new HemisphereLight(0xfff1d6, 0x4a2a1a, 1.5);
+    scena.add(emisfero);
     const sole = new DirectionalLight(0xffe6bd, 2.4);
     sole.position.set(-2.5, 4, 3.5);
     scena.add(sole);
@@ -233,7 +234,7 @@ export function avviaScena3d(contenitore, opzioni) {
     const canvas = renderer.domElement;
     canvas.addEventListener('pointerdown', (e) => { trascina = true; ultimoX = e.clientX; velocita = 0; });
     window.addEventListener('pointermove', (e) => {
-      if (!trascina) return;
+      if (!trascina || !api.autoRotazione) return;
       const dx = e.clientX - ultimoX;
       ultimoX = e.clientX;
       gira.rotation.y += dx * 0.012;
@@ -291,7 +292,7 @@ export function avviaScena3d(contenitore, opzioni) {
         contenitore.dataset.pixelRatio = String(pixelRatio);
       }
 
-      if (!trascina) {
+      if (!trascina && api.autoRotazione) {
         const fermoDa = ora - ultimoTocco;
         velocita *= 0.94;
         const auto = (ridotta ? 0.05 : 0.35) * dt * Math.min(1, fermoDa / 1500);
@@ -347,8 +348,23 @@ export function avviaScena3d(contenitore, opzioni) {
       delete contenitore.dataset.tipo;
     }
 
+    // Rimette tutto nella posa "vetrina" (usata dopo la rivelazione, che sposta e nasconde gli oggetti).
+    function ripristina() {
+      api.suFotogramma = null;
+      api.autoRotazione = true;
+      emisfero.intensity = 1.5;
+      sole.intensity = 2.4;
+      ombra.visible = true;
+      gira.rotation.set(0, gira.rotation.y, 0);
+      [salame, formaggio].forEach((o) => { if (o) { o.visible = true; o.scale.setScalar(1); o.rotation.set(0, 0, 0); o.position.set(0, 0, 0); } });
+      if (formaggio) formaggio.position.y = -0.55;
+      if (salame) { salame.position.y = 0.72; salame.rotation.z = 0.12; }
+    }
+
     const api = {
-      tipo: '3d', scena, camera, renderer, gira,
+      tipo: '3d', scena, camera, renderer, gira, ombra, ripristina,
+      luci: { emisfero, sole },
+      autoRotazione: true,
       get salame() { return salame; },
       get formaggio() { return formaggio; },
       suFotogramma: null, // la rivelazione (fase 3) prende qui il controllo dell'animazione

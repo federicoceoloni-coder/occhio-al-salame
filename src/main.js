@@ -102,7 +102,8 @@ function lanciaRivelazione() {
     salva('vista', r.versione);
     aggiorna();
   };
-  rivelazioneInCorso = avviaRivelazione($('rivelazione'), r, stima, fine);
+  preparaScena(); // chi apre la pagina a risultati già pubblicati non ha ancora il palco
+  rivelazioneInCorso = avviaRivelazione($('rivelazione'), r, fine, { scena: () => scena, scenaEl: $('scena') });
   const timerSalta = setTimeout(() => { $('btn-salta').hidden = false; }, 5000);
   rivelazioneInCorso.timerSalta = timerSalta;
   $('btn-salta').onclick = () => { fermaRivelazione(); salva('vista', r.versione); aggiorna(); };

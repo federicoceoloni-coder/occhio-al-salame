@@ -168,6 +168,76 @@ async function scena(browser) {
   assert.equal(await apri({}, '?3d=glb'), '3d', 'GLB mancanti → modelli procedurali');
 }
 
+async function rivelazione(browser) {
+  console.log('— animazione di rivelazione');
+  await admin('admin_reset', { conferma: 'RESET' });
+  const nomi = ['Anna', 'Bruno', 'Carla', 'Dario'];
+  for (let i = 0; i < nomi.length; i++) {
+    await fetch(API, { method: 'POST', body: JSON.stringify({ action: 'invia', deviceId: 'riv-device-000000000' + i, nome: nomi[i], cm: 150 + i * 14, kg: 9 + i * 1.3 }) });
+  }
+  await admin('admin_misure', { cm: '187', kg: '12,4' });
+  await admin('admin_pubblica');
+  const apri = async (opzioni, url) => {
+    const ctx = await browser.newContext({ ...devices['iPhone 13'], reducedMotion: opzioni.ridotta ? 'reduce' : 'no-preference' });
+    await ctx.addInitScript(() => { try { localStorage.setItem('salame.deviceId', JSON.stringify('riv-device-0000000002')); } catch (e) { /* niente */ } });
+    if (opzioni.senzaWebgl) {
+      await ctx.addInitScript(() => {
+        const originale = HTMLCanvasElement.prototype.getContext;
+        HTMLCanvasElement.prototype.getContext = function (tipo, ...a) {
+          return /webgl/.test(tipo) ? null : originale.call(this, tipo, ...a);
+        };
+      });
+    }
+    const page = await ctx.newPage();
+    const errori = [];
+    page.on('pageerror', (e) => errori.push(String(e)));
+    page.on('console', (m) => { if (m.type() === 'error' || /interrotta/.test(m.text())) errori.push(m.text()); });
+    await page.goto(SITO + (url || ''));
+    await visibile(page, '#s-rivelazione');
+    return { ctx, page, errori };
+  };
+
+  // 3D: dagli ultimi secondi fino alla fine naturale → risultato, senza toccare nulla
+  let t = await apri({}, '?t=20');
+  await t.page.waitForSelector('.riv[data-fase="podio"]');
+  await t.page.waitForSelector('.riv-gradino.g1', { timeout: 15000 });
+  assert.equal(await t.page.locator('.coriandoli').count(), 1);
+  await t.page.waitForSelector('#s-risultato', { state: 'visible', timeout: 20000 });
+  assert.equal(await t.page.locator('.coriandoli, .riv-piatto').count(), 0, 'pulizia a fine animazione');
+  assert.equal(await t.page.textContent('#r-pos-cm'), '2º');
+  assert.deepEqual(t.errori, []);
+  await t.ctx.close();
+
+  // 3D: metro e contatore sul salame, poi bilancia; il pulsante audio non rompe nulla
+  t = await apri({}, '?t=4');
+  await t.page.waitForSelector('.riv[data-fase="salame"] .metro', { state: 'visible' });
+  await t.page.click('.riv-audio');
+  await t.page.waitForFunction(() => /^187 cm$/.test(document.querySelector('.riv-b').textContent), null, { timeout: 10000 });
+  await t.page.waitForFunction(() => /^12,4 kg$/.test(document.querySelector('.riv-b').textContent), null, { timeout: 15000 });
+  assert.equal(await t.page.isVisible('.riv-piatto.crepato'), true);
+  assert.deepEqual(t.errori, []);
+  await t.ctx.close();
+
+  // WebGL disattivato: stessa animazione con le foto, poi righelli personali e Salta
+  t = await apri({ senzaWebgl: true }, '?t=9');
+  await t.page.waitForSelector('#scena.riv-2d');
+  await t.page.waitForSelector('.riv[data-fase="formaggio"] .bilancia', { state: 'visible' });
+  await t.page.waitForSelector('.riv[data-fase="tu"] .righello.visibile', { timeout: 15000 });
+  assert.match(await t.page.textContent('.righello-frase'), /9 cm/);
+  await t.page.click('#btn-salta');
+  await visibile(t.page, '#s-risultato');
+  assert.deepEqual(t.errori, []);
+  await t.ctx.close();
+
+  // "Riduci animazioni": versione breve a schede, arriva da sola al risultato
+  t = await apri({ ridotta: true });
+  await t.page.waitForSelector('.scheda-rivelazione');
+  assert.equal(await t.page.locator('.riv').count(), 0);
+  await t.page.waitForSelector('#s-risultato', { state: 'visible', timeout: 40000 });
+  assert.deepEqual(t.errori, []);
+  await t.ctx.close();
+}
+
 async function pannelloAdmin(browser) {
   console.log('— pannello admin (iPhone)');
   await admin('admin_reset', { conferma: 'RESET' });
@@ -240,6 +310,7 @@ async function pannelloAdmin(browser) {
     await flusso(browser, 'iPhone 13');
     await flusso(browser, 'Pixel 5');
     await scena(browser);
+    await rivelazione(browser);
     await pannelloAdmin(browser);
     console.log('E2E OK');
   } catch (e) {

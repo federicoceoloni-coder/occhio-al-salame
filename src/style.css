@@ -143,7 +143,75 @@ input.sbagliato { border-color: var(--rosso); box-shadow: 0 0 0 3px rgba(200, 55
 @keyframes dondola { 0%, 100% { transform: rotate(-4deg) translateY(0); } 50% { transform: rotate(4deg) translateY(-6px); } }
 @keyframes respira { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.05) translateY(-3px); } }
 @media (prefers-reduced-motion: reduce) { .scena-2d img { animation: none; } }
-body[data-schermata="risultato"] .scena, body[data-schermata="rivelazione"] .scena, body[data-schermata="caricamento"] .scena { display: none; }
+body[data-schermata="risultato"] .scena, body[data-schermata="caricamento"] .scena { display: none; }
+
+/* ---------- rivelazione ---------- */
+body[data-schermata="rivelazione"] .testata, body[data-schermata="rivelazione"] .piede { display: none; }
+body[data-schermata="rivelazione"] .schermata { margin-top: 0; }
+.scena.in-rivelazione { height: 250px; margin-top: 0; }
+.scena.in-rivelazione canvas { position: relative; z-index: 1; cursor: default; }
+.riv { min-height: 300px; }
+.riv-a { margin: 0; min-height: 1.4em; font-size: 22px; font-style: italic; color: var(--tenue); }
+.riv-b { margin: 4px 0 0; min-height: 1.15em; font-size: clamp(40px, 13vw, 62px); line-height: 1.1; font-weight: bold; color: var(--oro); font-variant-numeric: tabular-nums; }
+.riv[data-fase="intro"] .riv-b { font-size: clamp(26px, 8vw, 36px); color: var(--oro-chiaro); }
+.riv-c { margin: 10px 0 0; min-height: 1.4em; font-size: 19px; font-style: italic; color: var(--oro-chiaro); }
+.riv-strumento { margin: 14px auto 0; min-height: 70px; }
+.riv-strumento > * { display: none; }
+.riv[data-fase="salame"] .metro { display: block; }
+.riv[data-fase="formaggio"] .bilancia { display: block; }
+.riv[data-fase="tu"] .righelli { display: block; }
+.riv[data-fase="podio"] .riv-podio { display: block; }
+.riv[data-fase="tu"] .riv-b, .riv[data-fase="podio"] .riv-b, .riv[data-fase="tu"] .riv-c, .riv[data-fase="podio"] .riv-c { display: none; }
+
+.metro { position: relative; width: 88%; height: 34px; margin: 0 auto; }
+.metro-cassa { position: absolute; left: -6px; top: -5px; width: 44px; height: 44px; border-radius: 10px; background: linear-gradient(160deg, #e2483c, var(--rosso-scuro)); box-shadow: 0 3px 6px rgba(0,0,0,.5); }
+.metro-nastro { position: absolute; left: 30px; top: 6px; height: 22px; width: 0; max-width: calc(100% - 30px); border-radius: 0 3px 3px 0;
+  background: repeating-linear-gradient(90deg, #f6d23c 0 9px, #2a1410 9px 10px), #f6d23c; border-right: 5px solid #b9b9b9; box-shadow: 0 2px 4px rgba(0,0,0,.4); }
+
+.bilancia { width: 230px; max-width: 70%; margin: 0 auto; }
+.bilancia .quadrante { fill: var(--crema); stroke: var(--oro); stroke-width: 4; }
+.bilancia .tacche line { stroke: #2a1410; stroke-width: 2; }
+.bilancia text { font: bold 13px system-ui, sans-serif; fill: #2a1410; }
+.bilancia .lancetta { stroke: var(--rosso); stroke-width: 4; stroke-linecap: round; }
+.bilancia .perno { fill: #2a1410; }
+.riv-piatto { display: none; position: absolute; left: 50%; bottom: 18px; width: 62%; max-width: 250px; height: 26px; transform: translateX(-50%);
+  border-radius: 50%; background: radial-gradient(ellipse at 50% 30%, #e9e9e9, #8d8d8d 70%, #5c5c5c); box-shadow: 0 8px 10px rgba(0,0,0,.5); }
+.scena[data-fase="formaggio"] .riv-piatto { display: block; }
+.riv-crepa { position: absolute; left: 50%; top: 2px; width: 46%; height: 30px; transform: translateX(-50%); opacity: 0; z-index: 2; }
+.riv-crepa polyline { fill: none; stroke: #1b0f0c; stroke-width: 2.2; stroke-linejoin: round; }
+.riv-piatto.crepato .riv-crepa { opacity: 1; }
+
+.righello { margin: 0 0 16px; opacity: 0; transition: opacity .4s; }
+.righello.visibile { opacity: 1; }
+.righello-pista { position: relative; height: 62px; margin: 4px 6px 0; border-bottom: 4px solid var(--oro);
+  background: repeating-linear-gradient(90deg, transparent 0 11px, rgba(242,193,78,.55) 11px 12px) bottom / 100% 12px no-repeat; }
+.segno { position: absolute; bottom: 0; transform: translateX(-50%); padding: 3px 8px 14px; white-space: nowrap; font: bold 14px system-ui, sans-serif; border-radius: 8px 8px 0 0; }
+.segno::after { content: ''; position: absolute; left: 50%; bottom: 0; width: 3px; height: 14px; margin-left: -1.5px; background: currentColor; }
+.segno.vero { color: #ffb4a8; top: 0; bottom: auto; padding-bottom: 40px; }
+.segno.vero::after { height: 40px; }
+.segno.tu { color: var(--oro-chiaro); opacity: 0; transition: opacity .35s, transform .35s; transform: translateX(-50%) translateY(-14px); }
+.segno.tu.visibile { opacity: 1; transform: translateX(-50%); }
+.righello-frase { margin: 6px 0 0; font-size: 19px; color: var(--crema); opacity: 0; transition: opacity .4s; }
+.righello-frase.visibile { opacity: 1; }
+
+.riv-podio { list-style: none; margin: 0; padding: 0; }
+.riv-gradino, .riv-attesa { display: grid; grid-template-columns: 44px 1fr; gap: 0 8px; align-items: center; text-align: left; background: var(--carta);
+  border: 1px solid var(--bordo); border-radius: 14px; padding: 8px 14px; margin: 8px 0; animation: entra .45s ease-out; }
+.riv-gradino.fermo { animation: none; }
+.riv-attesa { display: block; text-align: center; font-size: 26px; font-style: italic; color: var(--oro-chiaro); border-style: dashed; padding: 16px; }
+.riv-gradino .nome { font-size: 22px; color: var(--oro-chiaro); overflow-wrap: anywhere; }
+.riv-gradino.g1 { border: 2px solid var(--oro); background: #40260f; padding: 14px; }
+.riv-gradino.g1 .nome { font-size: clamp(30px, 9vw, 42px); line-height: 1.05; font-weight: bold; color: var(--oro); }
+.riv-gradino.g1 .medaglia { font-size: 40px; }
+
+.coriandoli { position: fixed; left: 0; top: 0; width: 100%; height: 100%; pointer-events: none; z-index: 20; }
+.riv-audio { margin: 16px auto 0; display: block; padding: 8px 14px; font: 15px system-ui, sans-serif; color: var(--tenue); background: transparent; border: 1px solid var(--bordo); border-radius: 999px; }
+#btn-salta { max-width: 180px; margin: 12px auto 0; padding: 10px; font-size: 16px; }
+
+.scena.riv-2d { display: block; }
+.scena.riv-2d img { position: absolute; left: 50%; top: 50%; animation: none; will-change: transform, opacity; }
+.scena.riv-2d .foto-salame { width: 80%; max-width: 360px; }
+.scena.riv-2d .foto-formaggio { width: 42%; max-width: 190px; }
 
 .admin .annuncio { border-color: var(--oro); }
 .admin .annuncio .podio .nome { font-size: 24px; }
