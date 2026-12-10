@@ -28,12 +28,12 @@
     <section id="s-inserimento" class="schermata" hidden>
       <p class="intro">Quanto è lungo il salame? Quanto pesa il formaggio?<br>Una sola stima a testa: pensaci bene.</p>
       <form id="modulo" novalidate>
-        <label for="f-nome">Il tuo nome</label>
-        <input id="f-nome" name="nome" type="text" maxlength="30" autocomplete="off" autocapitalize="words" placeholder="es. Mario R." required>
-        <label for="f-cm">Lunghezza del salame <span class="unita">(cm)</span></label>
-        <input id="f-cm" name="cm" type="text" inputmode="decimal" maxlength="8" autocomplete="off" placeholder="es. 150" required>
-        <label for="f-kg">Peso del formaggio <span class="unita">(kg)</span></label>
-        <input id="f-kg" name="kg" type="text" inputmode="decimal" maxlength="8" autocomplete="off" placeholder="es. 12,5" required>
+        <label for="f-nome">Nome e cognome</label>
+        <input id="f-nome" name="nome" type="text" maxlength="30" autocomplete="name" autocapitalize="words" required>
+        <label for="f-cm">Lunghezza del salame <span class="unita">in cm · per i decimali usa la virgola</span></label>
+        <input id="f-cm" name="cm" type="text" inputmode="decimal" maxlength="8" autocomplete="off" required>
+        <label for="f-kg">Peso del formaggio <span class="unita">in kg · per i decimali usa la virgola</span></label>
+        <input id="f-kg" name="kg" type="text" inputmode="decimal" maxlength="8" autocomplete="off" required>
         <p id="errore-modulo" class="errore" role="alert" hidden></p>
         <button id="btn-invia" type="submit" class="bottone principale">Gioca la mia stima</button>
       </form>

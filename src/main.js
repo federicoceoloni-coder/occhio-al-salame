@@ -301,9 +301,9 @@ $('modulo').addEventListener('submit', async (ev) => {
   const nome = $('f-nome').value.trim();
   const vCm = $('f-cm').value.trim();
   const vKg = $('f-kg').value.trim();
-  if (nome.length < 2) return erroreModulo('Scrivi il tuo nome (almeno 2 caratteri).', 'f-nome');
+  if (nome.split(/\s+/).filter((x) => x.length >= 2).length < 2) return erroreModulo('Scrivi nome e cognome.', 'f-nome');
   if (!numeroValido(vCm, 10, 1000)) return erroreModulo('La lunghezza deve essere un numero tra 10 e 1000 cm.', 'f-cm');
-  if (!numeroValido(vKg, 0.5, 200)) return erroreModulo('Il peso deve essere un numero tra 0,5 e 200 kg (es. 12,5).', 'f-kg');
+  if (!numeroValido(vKg, 0.5, 200)) return erroreModulo('Il peso deve essere un numero tra 0,5 e 200 kg.', 'f-kg');
   erroreModulo('');
 
   const btn = $('btn-invia');
@@ -324,7 +324,11 @@ $('modulo').addEventListener('submit', async (ev) => {
   if (!risposta) return erroreModulo('Non riesco a contattare il server. Controlla la connessione e riprova.');
   if (!risposta.ok) {
     const campi = { nome: 'f-nome', nome_duplicato: 'f-nome', cm: 'f-cm', kg: 'f-kg' };
-    erroreModulo(risposta.messaggio || 'Qualcosa è andato storto, riprova.', campi[risposta.errore]);
+    const messaggi = {
+      nome: 'Scrivi nome e cognome (al massimo 30 caratteri).',
+      nome_duplicato: 'C\'è già una stima con questo nome. Se è un caso di omonimia, aggiungi qualcosa per distinguerti (ad esempio il reparto).'
+    };
+    erroreModulo(messaggi[risposta.errore] || risposta.messaggio || 'Qualcosa è andato storto, riprova.', campi[risposta.errore]);
     if (risposta.errore === 'chiuso') interroga();
     return;
   }

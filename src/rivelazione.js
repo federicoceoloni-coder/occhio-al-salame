@@ -1,4 +1,4 @@
-// Animazione di rivelazione (circa 25 secondi).
+// Animazione di rivelazione (circa 45 secondi, 39 per chi non ha giocato).
 // Una sola linea del tempo: aggiorna(t) calcola tutto a partire dal tempo trascorso, così "Salta" e la pulizia
 // sono banali. Testi, contatori, metro, bilancia, righelli, podi e coriandoli sono HTML/SVG e funzionano sempre;
 // il "palco" (salame e formaggio) è 3D se c'è la scena WebGL, altrimenti sono le foto animate (piano B 2D).
@@ -231,7 +231,9 @@ export function avviaRivelazione(contenitore, r, onFine, opzioni) {
   contenitore.appendChild(btnAudio);
 
   // ----- linea del tempo (secondi) -----
-  const D = { intro: 3.2, salame: 5.8, formaggio: 5.8, tu: p ? 3.8 : 0, podio: 5.0, coda: 1.2 };
+  // I movimenti hanno la loro velocità; dopo ognuno c'è una pausa per leggere con calma.
+  const D = { intro: 5.0, salame: 7.8, formaggio: 8.2, tu: p ? 8.0 : 0, podio: 8.0, coda: 1.6 };
+  const P = { terzo: 0.6, secondo: 2.0, attesa: 3.4, primo: 5.0 }; // tempi dentro ciascun podio
   const T = {};
   let cursore = 0;
   ['intro', 'salame', 'formaggio', 'tu'].forEach((k) => { T[k] = cursore; cursore += D[k]; });
@@ -248,16 +250,16 @@ export function avviaRivelazione(contenitore, r, onFine, opzioni) {
       if (navigator.vibrate && attivo) navigator.vibrate(ms);
     } catch (e) { /* niente */ }
   };
-  for (let i = 0; i < 12; i++) evento(0.3 + i * 0.22, () => audio.tamburo());
+  for (let i = 0; i < 18; i++) evento(0.3 + i * 0.24, () => audio.tamburo());
   evento(T.salame + 4.0, () => { audio.ding(); vibra(80); });
   evento(T.formaggio + 1.0, () => { audio.boing(); vibra([40, 40, 90]); });
   evento(T.formaggio + 1.25, () => audio.crac());
   evento(T.formaggio + 4.2, () => { audio.ding(); vibra(80); });
   [T.podioS, T.podioF].forEach((t0, i) => {
     const lista = i === 0 ? r.podio.salame : r.podio.formaggio;
-    if (lista[2]) evento(t0 + 0.5, () => audio.gradino());
-    if (lista[1]) evento(t0 + 1.4, () => audio.gradino());
-    if (lista[0]) evento(t0 + 3.2, () => { audio.fanfara(); vibra([60, 50, 60, 50, 160]); esplodi(110); });
+    if (lista[2]) evento(t0 + P.terzo, () => audio.gradino());
+    if (lista[1]) evento(t0 + P.secondo, () => audio.gradino());
+    if (lista[0]) evento(t0 + P.primo, () => { audio.fanfara(); vibra([60, 50, 60, 50, 160]); esplodi(110); });
   });
 
   // ----- stato del palco -----
@@ -282,8 +284,8 @@ export function avviaRivelazione(contenitore, r, onFine, opzioni) {
   function disegnaPodio(quale, tau) {
     const lista = quale === 'S' ? r.podio.salame : r.podio.formaggio;
     const fmt = (x) => (quale === 'S' ? cm(x.cm) : kg(x.kg));
-    const visibili = [tau > 3.2 && lista[0], tau > 1.4 && lista[1], tau > 0.5 && lista[2]];
-    const firma = quale + visibili.map((v) => (v ? 1 : 0)).join('') + (tau > 2.3 ? 'v' : '');
+    const visibili = [tau > P.primo && lista[0], tau > P.secondo && lista[1], tau > P.terzo && lista[2]];
+    const firma = quale + visibili.map((v) => (v ? 1 : 0)).join('') + (tau > P.attesa ? 'v' : '');
     if (firma === podioMostrato) return;
     const prima = podioMostrato.charAt(0) === quale ? podioMostrato : '';
     podioMostrato = firma;
@@ -296,7 +298,7 @@ export function avviaRivelazione(contenitore, r, onFine, opzioni) {
       podio.appendChild(li);
     });
     if (!lista.length) podio.appendChild(el('li', 'riv-gradino', 'Nessuna stima in gara.'));
-    else if (tau > 2.3 && !visibili[0]) podio.insertBefore(el('li', 'riv-attesa', 'E vince…'), podio.firstChild);
+    else if (tau > P.attesa && !visibili[0]) podio.insertBefore(el('li', 'riv-attesa', 'E vince…'), podio.firstChild);
   }
 
   function aggiorna(t, dt) {
@@ -306,9 +308,9 @@ export function avviaRivelazione(contenitore, r, onFine, opzioni) {
     if (t < T.salame) {
       fase = 'intro';
       stato.modo = 'salame';
-      stato.luce = frena(prog(t, 0.7, 2.2)); // il riflettore si accende
+      stato.luce = frena(prog(t, 0.8, 2.6)); // il riflettore si accende
       a = 'Signore e signori…';
-      if (t > 1.6) b = '…il momento che tutti aspettavate.';
+      if (t > 2.2) b = '…il momento che tutti aspettavate.';
     } else if (t < T.formaggio) {
       fase = 'salame';
       const tau = t - T.salame;
@@ -342,7 +344,7 @@ export function avviaRivelazione(contenitore, r, onFine, opzioni) {
         const f = s > 3.2 ? 1 : 1 - Math.exp(-s * 2.2) * Math.cos(s * 8); // la lancetta oscilla e si assesta
         lancetta.setAttribute('transform', 'rotate(' + (-90 + 180 * lim(f * r.reale.kg / massimoKg, 0, 1.05)) + ' 100 104)');
         b = s > 3.2 ? kg(r.reale.kg) : num(Math.max(0, r.reale.kg * f), 1) + ' kg';
-        c = s < 1.4 ? 'BOING!' : 'Il piatto ha fatto crac. Paga la ditta.';
+        c = s < 2.0 ? 'BOING!' : 'Il piatto ha fatto crac. Paga la ditta.';
         piatto.classList.toggle('crepato', s > 0.25);
         piatto.style.transform = 'translateX(-50%) translateY(' + (stato.schiaccia * 5) + 'px)';
       }
@@ -351,10 +353,10 @@ export function avviaRivelazione(contenitore, r, onFine, opzioni) {
       const tau = t - T.tu;
       a = 'Le tue stime contro la realtà';
       righe.forEach((riga, i) => {
-        const on = tau > 0.3 + i * 1.3;
+        const on = tau > 0.4 + i * 2.8;
         riga.blocco.classList.toggle('visibile', on);
-        riga.segnoTu.classList.toggle('visibile', tau > 0.8 + i * 1.3);
-        riga.frase.classList.toggle('visibile', tau > 1.2 + i * 1.3);
+        riga.segnoTu.classList.toggle('visibile', tau > 1.1 + i * 2.8);
+        riga.frase.classList.toggle('visibile', tau > 1.7 + i * 2.8);
       });
     } else if (t < T.fine) {
       const secondo = t >= T.podioF;
@@ -362,7 +364,7 @@ export function avviaRivelazione(contenitore, r, onFine, opzioni) {
       const tau = t - (secondo ? T.podioF : T.podioS);
       a = secondo ? 'La gara del formaggio' : 'La gara del salame';
       disegnaPodio(secondo ? 'F' : 'S', tau);
-      stato.festa = prog(tau, 3.2, 3.5) * (1 - prog(tau, 4.6, 5.0) * 0.5);
+      stato.festa = prog(tau, P.primo, P.primo + 0.3) * (1 - prog(tau, P.primo + 2.2, D.podio) * 0.5);
     }
 
     if (radice.dataset.fase !== fase) {

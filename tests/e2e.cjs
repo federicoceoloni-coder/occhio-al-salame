@@ -54,9 +54,11 @@ async function flusso(browser, nomeDispositivo) {
   await page.goto(SITO);
   await visibile(page, '#s-inserimento');
   await page.waitForResponse((r) => r.url().includes('action=stato'));
-  await gioca(page, 'Tester', 'tanto', '12,5');
+  await gioca(page, 'Tester', '180', '12,5');
+  assert.match(await page.textContent('#errore-modulo'), /nome e cognome/i);
+  await gioca(page, 'Tester Uno', 'tanto', '12,5');
   assert.match(await page.textContent('#errore-modulo'), /lunghezza/i);
-  await gioca(page, 'Tester', '180', '12,5'); // virgola italiana
+  await gioca(page, 'Tester Uno', '180', '12,5'); // virgola italiana
   await visibile(page, '#s-attesa');
   assert.equal(await page.textContent('#a-cm'), '180 cm');
   assert.equal(await page.textContent('#a-kg'), '12,5 kg');
@@ -66,16 +68,16 @@ async function flusso(browser, nomeDispositivo) {
   // 2. ricarica: ritrova il proprio stato senza rifare nulla
   await page.reload();
   await visibile(page, '#s-attesa');
-  assert.equal(await page.textContent('#a-nome'), 'Tester');
+  assert.equal(await page.textContent('#a-nome'), 'Tester Uno');
 
   // 3. un secondo telefono: nome duplicato, poi gioca; un terzo arriva a giocate chiuse
   const ctx2 = await browser.newContext({ ...devices[nomeDispositivo] });
   const p2 = await ctx2.newPage();
   await p2.goto(SITO);
   await visibile(p2, '#s-inserimento');
-  await gioca(p2, 'tester', '187', '12.4');
-  await p2.waitForFunction(() => /iniziale del cognome/.test(document.getElementById('errore-modulo').textContent));
-  await gioca(p2, 'Tester B.', '187', '12.4');
+  await gioca(p2, 'tester uno', '187', '12.4');
+  await p2.waitForFunction(() => /omonimia/.test(document.getElementById('errore-modulo').textContent));
+  await gioca(p2, 'Tester Due', '187', '12.4');
   await visibile(p2, '#s-attesa');
 
   assert.equal((await admin('admin_chiudi')).ok, true);
@@ -105,9 +107,9 @@ async function flusso(browser, nomeDispositivo) {
   assert.equal(await page.textContent('#r-kg'), '12,4 kg');
   assert.equal(await page.textContent('#r-pos-cm'), '2º');
   assert.equal(await page.textContent('#r-pos-kg'), '2º');
-  assert.equal(await page.textContent('#r-podio-cm .g1 .nome'), 'Tester B.');
-  assert.equal(await page.textContent('#r-podio-kg .g1 .nome'), 'Tester B.');
-  assert.equal(await page.textContent('#riga-io .nome'), 'Tester');
+  assert.equal(await page.textContent('#r-podio-cm .g1 .nome'), 'Tester Due');
+  assert.equal(await page.textContent('#r-podio-kg .g1 .nome'), 'Tester Due');
+  assert.equal(await page.textContent('#riga-io .nome'), 'Tester Uno');
   assert.equal(await page.locator('#r-classifica tr').count(), 2);
   await page.click('#tab-kg');
   assert.equal(await page.textContent('#r-classifica tr:first-child td:nth-child(3)'), '12,4 kg');
@@ -155,7 +157,7 @@ async function scena(browser) {
     await page.waitForSelector('#scena[data-tipo]', { timeout: 15000 });
     const tipo = await page.getAttribute('#scena', 'data-tipo');
     // in ogni caso il gioco resta giocabile
-    await gioca(page, 'Scena ' + Math.random().toString(36).slice(2, 7), '150', '10');
+    await gioca(page, 'Scena ' + Math.random().toString(36).slice(2, 7).replace(/[0-9]/g, 'x'), '150', '10');
     await visibile(page, '#s-attesa');
     assert.equal(await page.getAttribute('#scena', 'data-tipo'), tipo);
     if (SCATTI && opzioni.scatto) await page.screenshot({ path: path.join(SCATTI, opzioni.scatto) });
@@ -198,7 +200,7 @@ async function rivelazione(browser) {
   };
 
   // 3D: dagli ultimi secondi fino alla fine naturale → risultato, senza toccare nulla
-  let t = await apri({}, '?t=20');
+  let t = await apri({}, '?t=38');
   await t.page.waitForSelector('.riv[data-fase="podio"]');
   await t.page.waitForSelector('.riv-gradino.g1', { timeout: 15000 });
   assert.equal(await t.page.locator('.coriandoli').count(), 1);
@@ -209,20 +211,20 @@ async function rivelazione(browser) {
   await t.ctx.close();
 
   // 3D: metro e contatore sul salame, poi bilancia; il pulsante audio non rompe nulla
-  t = await apri({}, '?t=4');
+  t = await apri({}, '?t=6');
   await t.page.waitForSelector('.riv[data-fase="salame"] .metro', { state: 'visible' });
   await t.page.click('.riv-audio');
   await t.page.waitForFunction(() => /^187 cm$/.test(document.querySelector('.riv-b').textContent), null, { timeout: 10000 });
-  await t.page.waitForFunction(() => /^12,4 kg$/.test(document.querySelector('.riv-b').textContent), null, { timeout: 15000 });
+  await t.page.waitForFunction(() => /^12,4 kg$/.test(document.querySelector('.riv-b').textContent), null, { timeout: 25000 });
   assert.equal(await t.page.isVisible('.riv-piatto.crepato'), true);
   assert.deepEqual(t.errori, []);
   await t.ctx.close();
 
   // WebGL disattivato: stessa animazione con le foto, poi righelli personali e Salta
-  t = await apri({ senzaWebgl: true }, '?t=9');
+  t = await apri({ senzaWebgl: true }, '?t=13');
   await t.page.waitForSelector('#scena.riv-2d');
   await t.page.waitForSelector('.riv[data-fase="formaggio"] .bilancia', { state: 'visible' });
-  await t.page.waitForSelector('.riv[data-fase="tu"] .righello.visibile', { timeout: 15000 });
+  await t.page.waitForSelector('.riv[data-fase="tu"] .righello.visibile', { timeout: 25000 });
   assert.match(await t.page.textContent('.righello-frase'), /9 cm/);
   await t.page.click('#btn-salta');
   await visibile(t.page, '#s-risultato');
