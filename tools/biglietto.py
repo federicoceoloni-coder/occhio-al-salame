@@ -26,11 +26,13 @@ def biglietto(c, x, y):
     cx = x + 4 * mm + lato + (L - lato - 5 * mm) / 2  # centro della colonna di testo
     c.setFillColor(SCURO)
     c.setFont("Times-Bold", 13)
-    c.drawCentredString(cx, y + H - 13 * mm, titolo)
+    c.drawCentredString(cx, y + H - 11.5 * mm, "Occhio al Salame…")
+    c.setFont("Times-BoldItalic", 12)
+    c.drawCentredString(cx, y + H - 16.8 * mm, "…e al formaggio!")
     c.setFillColor(ROSSO)
-    c.setFont("Times-Bold", 13.5)
+    c.setFont("Times-Bold", 12.5)
     for i, riga in enumerate(["Inquadra", "il QR Code", "per giocare!"]):
-        c.drawCentredString(cx, y + H - 23 * mm - i * 5.6 * mm, riga)
+        c.drawCentredString(cx, y + H - 25 * mm - i * 5.2 * mm, riga)
     c.drawImage(logo, cx - 11 * mm, y + 5 * mm, 22 * mm, 11.5 * mm, preserveAspectRatio=True)
 
 
